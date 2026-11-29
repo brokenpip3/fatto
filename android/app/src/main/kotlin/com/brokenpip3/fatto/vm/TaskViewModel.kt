@@ -359,8 +359,7 @@ class TaskViewModel(
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing = _isSyncing.asStateFlow()
 
-    private var lastSyncTime: Long = 0L
-    private val syncCooldownMs = 30_000L
+    private var lastSyncTime: Long? = null
 
     private val _syncStatusMessage = MutableStateFlow<String?>(null)
     val syncStatusMessage: StateFlow<String?> = _syncStatusMessage.asStateFlow()
@@ -714,10 +713,11 @@ class TaskViewModel(
     fun sync() {
         if (_isSyncing.value) return
 
-        val now = System.currentTimeMillis()
-        val elapsed = now - lastSyncTime
-        if (elapsed < syncCooldownMs) {
-            val remainingSec = ((syncCooldownMs - elapsed) / 1000).toInt()
+        val now = System.nanoTime() / 1_000_000
+        val intervalMs = repository.manualSyncIntervalSeconds.value * 1_000L
+        val remainingMs = lastSyncTime?.let { intervalMs - (now - it) } ?: 0L
+        if (remainingMs > 0) {
+            val remainingSec = (remainingMs + 999) / 1_000
             val myMessage = "Synced recently, wait ${remainingSec}s"
             _syncStatusMessage.value = myMessage
             viewModelScope.launch {
@@ -729,10 +729,10 @@ class TaskViewModel(
             return
         }
         lastSyncTime = now
+        _isSyncing.value = true
+        _syncStatusMessage.value = "Syncing..."
 
         viewModelScope.launch {
-            _isSyncing.value = true
-            _syncStatusMessage.value = "Syncing..."
             try {
                 repository.sync()
                 _uiEvent.emit("Sync successful")

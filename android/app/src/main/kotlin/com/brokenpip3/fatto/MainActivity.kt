@@ -205,7 +205,14 @@ class MainActivity : ComponentActivity() {
             pendingShareDescription = ShareIntentParser.descriptionFrom(intent.getStringExtra(Intent.EXTRA_TEXT))
         }
 
-        scheduleSync()
+        lifecycleScope.launch {
+            settingsRepository.backgroundSyncIntervalMinutes.collect { intervalMinutes ->
+                scheduleSync(intervalMinutes)
+            }
+        }
+        if (savedInstanceState == null && settingsRepository.syncOnStartup.value && settingsRepository.hasCredentials()) {
+            taskViewModel.sync()
+        }
         requestNotificationPermission()
 
         lifecycleScope.launch {
@@ -627,20 +634,28 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun scheduleSync() {
+    private fun scheduleSync(intervalMinutes: Int) {
+        val workManager = WorkManager.getInstance(applicationContext)
+        val workName = "SyncWork"
+        if (intervalMinutes == 0) {
+            workManager.cancelUniqueWork(workName)
+            return
+        }
+
         val constraints =
             Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
         val syncRequest =
-            PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.HOURS)
+            PeriodicWorkRequestBuilder<SyncWorker>(intervalMinutes.toLong(), TimeUnit.MINUTES)
+                .setInitialDelay(intervalMinutes.toLong(), TimeUnit.MINUTES)
                 .setConstraints(constraints)
                 .build()
 
-        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
-            "SyncWork",
-            androidx.work.ExistingPeriodicWorkPolicy.KEEP,
+        workManager.enqueueUniquePeriodicWork(
+            workName,
+            ExistingPeriodicWorkPolicy.UPDATE,
             syncRequest,
         )
     }

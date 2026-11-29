@@ -23,7 +23,9 @@ class SyncWorker(
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
         val settingsRepository = SettingsRepositoryImpl(applicationContext)
-        if (!settingsRepository.hasCredentials()) return Result.success()
+        if (settingsRepository.backgroundSyncIntervalMinutes.value == 0 || !settingsRepository.hasCredentials()) {
+            return Result.success()
+        }
 
         return try {
             val path = File(applicationContext.filesDir, "taskchampion").absolutePath

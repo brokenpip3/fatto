@@ -170,6 +170,23 @@ class SettingsViewModel(
     private val _swipeEndToStartAction = MutableStateFlow(TaskSwipeAction.NONE)
     val swipeEndToStartAction = _swipeEndToStartAction.asStateFlow()
 
+    val manualSyncIntervalSeconds = repository.manualSyncIntervalSeconds
+
+    fun setManualSyncIntervalSeconds(value: Int) {
+        repository.setManualSyncIntervalSeconds(value)
+    }
+
+    val backgroundSyncIntervalMinutes = repository.backgroundSyncIntervalMinutes
+    val syncOnStartup = repository.syncOnStartup
+
+    fun setBackgroundSyncIntervalMinutes(value: Int) {
+        repository.setBackgroundSyncIntervalMinutes(value)
+    }
+
+    fun setSyncOnStartup(value: Boolean) {
+        repository.setSyncOnStartup(value)
+    }
+
     val fontSizePercent = repository.fontSizePercent
 
     fun onFontSizePercentChange(value: Int) {
