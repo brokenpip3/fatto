@@ -211,7 +211,18 @@ class TaskRepository(
 
     suspend fun stopRecurrence(uuid: String) = mutate { it.stopRecurrence(uuid) }
 
-    suspend fun updateTask(patch: uniffi.taskchampion_android.TaskEditPatch) = mutate { it.updateTask(patch) }
+    suspend fun updateTask(patch: uniffi.taskchampion_android.TaskEditPatch) =
+        mutate { replica ->
+            if (settingsRepository.getJournalTimeEnabled()) {
+                replica.updateTaskWithJournal(
+                    patch,
+                    settingsRepository.getJournalStartAnnotation(),
+                    settingsRepository.getJournalStopAnnotation(),
+                )
+            } else {
+                replica.updateTask(patch)
+            }
+        }
 
     override suspend fun markReviewed(uuid: String) = mutate { it.markReviewed(uuid) }
 
@@ -225,7 +236,7 @@ class TaskRepository(
     override suspend fun complete(uuid: String) =
         mutate { r ->
             requireReviewPending(r, uuid)
-            r.transitionOccurrence(uuid, TaskStatus.Completed, settingsRepository.autoStopActiveOnComplete.value)
+            completeOccurrence(r, uuid)
         }
 
     override suspend fun delete(uuid: String) =
@@ -268,7 +279,21 @@ class TaskRepository(
         uuid: String,
         sync: Boolean = true,
     ) = mutate(sync) {
-        it.transitionOccurrence(uuid, TaskStatus.Completed, settingsRepository.autoStopActiveOnComplete.value)
+        completeOccurrence(it, uuid)
+    }
+
+    private fun completeOccurrence(
+        replica: ReplicaWrapper,
+        uuid: String,
+    ) {
+        val stopActive = settingsRepository.autoStopActiveOnComplete.value
+        val annotation =
+            if (stopActive && settingsRepository.getJournalTimeEnabled()) {
+                settingsRepository.getJournalStopAnnotation()
+            } else {
+                null
+            }
+        replica.transitionOccurrenceWithJournal(uuid, TaskStatus.Completed, stopActive, annotation)
     }
 
     suspend fun restoreTask(uuid: String) = mutate { it.transitionOccurrence(uuid, TaskStatus.Pending, false) }

@@ -199,6 +199,15 @@ class SettingsViewModel(
     val taskContexts = repository.taskContexts
     val activeTaskContextId = repository.activeTaskContextId
 
+    private val _journalTimeEnabled = MutableStateFlow(false)
+    val journalTimeEnabled = _journalTimeEnabled.asStateFlow()
+
+    fun onJournalTimeEnabledChange(enabled: Boolean) {
+        repository.setJournalTimeEnabled(enabled)
+        _journalTimeEnabled.value = repository.getJournalTimeEnabled()
+        _taskrcImportPreview.value = null
+    }
+
     private val _taskrcImportText = MutableStateFlow("")
     val taskrcImportText = _taskrcImportText.asStateFlow()
 
@@ -217,6 +226,7 @@ class SettingsViewModel(
         settingsBackupService.applyImport(document).onSuccess { load() }
 
     private fun load() {
+        _journalTimeEnabled.value = repository.getJournalTimeEnabled()
         _syncType.value = repository.getSyncType()
 
         val creds = repository.getCredentials()
@@ -477,12 +487,16 @@ class SettingsViewModel(
                 currentSyncCredentials = repository.getCredentials(),
                 currentS3Credentials = repository.getS3Credentials(),
                 currentSyncType = repository.getSyncType(),
+                currentJournalTimeEnabled = repository.getJournalTimeEnabled(),
+                currentJournalStartAnnotation = repository.getJournalStartAnnotation(),
+                currentJournalStopAnnotation = repository.getJournalStopAnnotation(),
             )
     }
 
     fun applyTaskrcImport() {
         val preview = _taskrcImportPreview.value ?: return
         repository.applyTaskrcImport(preview)
+        _journalTimeEnabled.value = repository.getJournalTimeEnabled()
         _defaultProject.value = repository.getDefaultProject()
         _defaultProjectEnabled.value = repository.getDefaultProjectEnabled()
         preview.serverCredentialsAfter?.let { creds ->

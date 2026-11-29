@@ -1,6 +1,6 @@
 # Taskrc import
 
-pen **Settings → Taskrc**, paste your configuration, preview it, then apply.
+open **Settings → Taskrc**, paste your configuration, preview it, then apply.
 
 | Key | Imported as |
 | --- | --- |
@@ -15,5 +15,8 @@ pen **Settings → Taskrc**, paste your configuration, preview it, then apply.
 | `context` | Active context name |
 | `default.project` | Default project; empty disables it |
 | `weekstart` | `monday` or `sunday` |
+| `journal.time` | `1` enables start/stop annotations, `0` disables them |
+| `journal.time.start.annotation` | Start annotation text (defaults to `Started task`) |
+| `journal.time.stop.annotation` | Stop annotation text (defaults to `Stopped task`) |
 
-unsupported keys and `include` directives are skipped and reported in the preview
+unsupported keys and `include` directives are skipped and reported in the preview.

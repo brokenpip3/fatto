@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.brokenpip3.fatto.data.SettingsRepositoryImpl
 import com.brokenpip3.fatto.data.TaskRepository
+import com.brokenpip3.fatto.data.TaskrcImporter
 import com.brokenpip3.fatto.data.model.RecurrenceRule
 import com.brokenpip3.fatto.data.model.calendarDateModes
 import com.brokenpip3.fatto.data.model.toEditPatch
@@ -134,6 +135,45 @@ class RepositoryIntegrityTest {
             val completedTask = repository.tasks.value.single()
             assertEquals(TaskStatus.Completed, completedTask.status)
             assertNull(completedTask.start)
+        }
+
+    @Test
+    fun testImportedJournalSettingsAnnotateStartAndCompletion() =
+        runBlocking {
+            repository.init()
+            val oldEnabled = settingsRepository.getJournalTimeEnabled()
+            val oldStart = settingsRepository.getJournalStartAnnotation()
+            val oldStop = settingsRepository.getJournalStopAnnotation()
+            val oldAutoStop = settingsRepository.autoStopActiveOnComplete.value
+            try {
+                val preview =
+                    TaskrcImporter.preview(
+                        text = "journal.time=1\njournal.time.start.annotation=Began\njournal.time.stop.annotation=Paused",
+                        existingContexts = settingsRepository.getTaskContexts(),
+                        currentActiveContextId = settingsRepository.getActiveTaskContextId(),
+                        currentFirstDayOfWeek = settingsRepository.getFirstDayOfWeek(),
+                        currentDefaultProjectEnabled = settingsRepository.getDefaultProjectEnabled(),
+                        currentDefaultProject = settingsRepository.getDefaultProject(),
+                        currentSyncType = settingsRepository.getSyncType(),
+                    )
+                settingsRepository.applyTaskrcImport(preview)
+                settingsRepository.setAutoStopActiveOnComplete(true)
+                val created = repository.addTask("Journaled task", null, emptyList(), null, null, null)
+                val started = created.copy(start = Instant.now().minusSeconds(60).toString())
+
+                repository.updateTask(started.toEditPatch(created))
+                assertEquals(listOf("Began"), repository.tasks.value.single().annotations.map { it.description })
+
+                repository.completeTask(created.uuid, sync = false)
+                val completed = repository.tasks.value.single()
+                assertNull(completed.start)
+                assertEquals(listOf("Began", "Paused"), completed.annotations.map { it.description })
+            } finally {
+                settingsRepository.setAutoStopActiveOnComplete(oldAutoStop)
+                settingsRepository.setJournalTimeEnabled(oldEnabled)
+                settingsRepository.setJournalStartAnnotation(oldStart)
+                settingsRepository.setJournalStopAnnotation(oldStop)
+            }
         }
 
     @Test

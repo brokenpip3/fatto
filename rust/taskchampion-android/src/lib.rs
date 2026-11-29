@@ -511,6 +511,16 @@ impl ReplicaWrapper {
         status: TaskStatus,
         stop_active: bool,
     ) -> Result<()> {
+        self.transition_occurrence_with_journal(uuid, status, stop_active, None)
+    }
+
+    pub fn transition_occurrence_with_journal(
+        &self,
+        uuid: String,
+        status: TaskStatus,
+        stop_active: bool,
+        stop_annotation: Option<String>,
+    ) -> Result<()> {
         if matches!(status, TaskStatus::Recurring | TaskStatus::Unknown { .. }) {
             return Err(TaskError::Internal(
                 "Ordinary transitions cannot create a recurring or unknown status".into(),
@@ -534,7 +544,11 @@ impl ReplicaWrapper {
             task.set_status(status.into(), &mut ops)?;
         }
         if stop_active && task.get_value("start").is_some() {
+            let was_started = recurrence::timestamp(task, "start").is_some();
             task.set_timestamp("start", None, &mut ops)?;
+            if let Some(description) = stop_annotation.filter(|_| was_started) {
+                append_annotation(task, description, &mut ops)?;
+            }
         }
         recurrence::append_repairs(&tasks, Utc::now(), &mut ops)?;
         if !ops.is_empty() {
@@ -544,6 +558,15 @@ impl ReplicaWrapper {
     }
 
     pub fn update_task(&self, patch: TaskEditPatch) -> Result<()> {
+        self.update_task_with_journal(patch, None, None)
+    }
+
+    pub fn update_task_with_journal(
+        &self,
+        patch: TaskEditPatch,
+        start_annotation: Option<String>,
+        stop_annotation: Option<String>,
+    ) -> Result<()> {
         let mut replica = self.inner.lock().unwrap();
         let id =
             Uuid::parse_str(&patch.uuid).map_err(|_| TaskError::Internal("Invalid UUID".into()))?;
@@ -552,7 +575,17 @@ impl ReplicaWrapper {
             .get_mut(&id)
             .ok_or_else(|| TaskError::Internal("Task not found".into()))?;
         let mut ops = Operations::new();
+        let was_started = recurrence::timestamp(task, "start").is_some();
         apply_edit_patch(task, patch, false, &mut ops)?;
+        let is_started = recurrence::timestamp(task, "start").is_some();
+        let annotation = match (was_started, is_started) {
+            (false, true) => start_annotation,
+            (true, false) => stop_annotation,
+            _ => None,
+        };
+        if let Some(description) = annotation {
+            append_annotation(task, description, &mut ops)?;
+        }
         // A content-only no-op must not create repair or modified operations.
         if !ops.is_empty() {
             recurrence::append_repairs(&tasks, Utc::now(), &mut ops)?;
@@ -567,25 +600,9 @@ impl ReplicaWrapper {
             Uuid::parse_str(&uuid).map_err(|_| TaskError::Internal("Invalid UUID".into()))?;
         let mut ops = Operations::new();
         if let Some(mut task) = self.rt.block_on(replica.get_task(uuid))? {
-            let mut entry = chrono::Utc::now();
-            // taskchampion keys on seconds — ensure unique timestamps
-            let existing_timestamps: Vec<i64> = task
-                .get_annotations()
-                .map(|a| a.entry.timestamp())
-                .collect();
-            while existing_timestamps.contains(&entry.timestamp()) {
-                entry += chrono::Duration::seconds(1);
-            }
-            let ann = taskchampion::Annotation {
-                entry,
-                description: description.clone(),
-            };
-            task.add_annotation(ann, &mut ops)?;
+            let annotation = append_annotation(&mut task, description, &mut ops)?;
             self.rt.block_on(replica.commit_operations(ops))?;
-            Ok(Annotation {
-                entry: entry.to_rfc3339(),
-                description,
-            })
+            Ok(annotation)
         } else {
             Err(TaskError::Internal("Task not found".into()))
         }
@@ -674,6 +691,33 @@ impl ReplicaWrapper {
         })?;
         Ok(())
     }
+}
+
+fn append_annotation(
+    task: &mut Task,
+    description: String,
+    ops: &mut Operations,
+) -> Result<Annotation> {
+    let mut entry = Utc::now();
+    // TaskChampion stores annotation keys at second precision.
+    let existing_timestamps: Vec<i64> = task
+        .get_annotations()
+        .map(|annotation| annotation.entry.timestamp())
+        .collect();
+    while existing_timestamps.contains(&entry.timestamp()) {
+        entry += chrono::Duration::seconds(1);
+    }
+    task.add_annotation(
+        taskchampion::Annotation {
+            entry,
+            description: description.clone(),
+        },
+        ops,
+    )?;
+    Ok(Annotation {
+        entry: entry.to_rfc3339(),
+        description,
+    })
 }
 
 fn apply_edit_patch(
