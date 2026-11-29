@@ -3,6 +3,7 @@ package com.brokenpip3.fatto
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -367,6 +369,40 @@ class SettingsIntegrationTest {
         assertTrue("Theme should appear before Swipe Actions", themeTop < swipeActionsTop)
         assertTrue("Swipe Actions should appear before Options", swipeActionsTop < optionsTop)
         assertTrue("Options should appear before Tags per line", optionsTop < tagsPerLineTop)
+    }
+
+    @Test
+    fun testTaskrcJournalToggleReflectsImportAndPreservesAnnotationText() {
+        val repository = SettingsRepositoryImpl(composeTestRule.activity)
+        val oldEnabled = repository.getJournalTimeEnabled()
+        val oldStart = repository.getJournalStartAnnotation()
+        val oldStop = repository.getJournalStopAnnotation()
+        try {
+            composeTestRule.onNodeWithText("Settings").performClick()
+            composeTestRule.onNodeWithTag("SettingsTabTaskrc").performScrollTo().performClick()
+            val toggle = composeTestRule.onNodeWithTag("JournalTimeToggle")
+            if (oldEnabled) toggle.performScrollTo().assertIsOn().performClick()
+            toggle.performScrollTo().assertIsOff()
+
+            composeTestRule.onNodeWithText("Paste .taskrc").performScrollTo().performTextInput(
+                "journal.time=1\njournal.time.start.annotation=Began\njournal.time.stop.annotation=Paused",
+            )
+            composeTestRule.onNodeWithText("Preview import").performScrollTo().performClick()
+            composeTestRule.onNodeWithText("Apply import").performScrollTo().performClick()
+
+            toggle
+                .performScrollTo()
+                .assertIsOn()
+                .performSemanticsAction(SemanticsActions.OnClick) { it() }
+                .assertIsOff()
+            assertFalse(repository.getJournalTimeEnabled())
+            assertEquals("Began", repository.getJournalStartAnnotation())
+            assertEquals("Paused", repository.getJournalStopAnnotation())
+        } finally {
+            repository.setJournalTimeEnabled(oldEnabled)
+            repository.setJournalStartAnnotation(oldStart)
+            repository.setJournalStopAnnotation(oldStop)
+        }
     }
 
     @Test

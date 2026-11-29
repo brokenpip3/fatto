@@ -184,6 +184,7 @@ private data class ContextSettingsSectionState(
     val scrollToContexts: Boolean,
     val taskrcImportText: String,
     val taskrcImportPreview: TaskrcImportPreview?,
+    val journalTimeEnabled: Boolean,
     val defaultProjectEnabled: Boolean,
     val defaultProject: String?,
     val taskContexts: List<TaskContext>,
@@ -195,6 +196,7 @@ private data class ContextSettingsSectionActions(
     val onTaskrcImportTextChange: (String) -> Unit,
     val onPreviewTaskrcImport: () -> Unit,
     val onApplyTaskrcImport: () -> Unit,
+    val onJournalTimeEnabledChange: (Boolean) -> Unit,
     val onDefaultProjectEnabledChange: (Boolean) -> Unit,
     val onDefaultProjectSelected: (String) -> Unit,
     val onUseContext: (String) -> Unit,
@@ -296,6 +298,7 @@ fun SettingsScreen(
     val activeTaskContextId by viewModel.activeTaskContextId.collectAsState()
     val taskrcImportText by viewModel.taskrcImportText.collectAsState()
     val taskrcImportPreview by viewModel.taskrcImportPreview.collectAsState()
+    val journalTimeEnabled by viewModel.journalTimeEnabled.collectAsState()
 
     var selectedTab by rememberSaveable {
         mutableStateOf(
@@ -497,6 +500,7 @@ fun SettingsScreen(
                                     scrollToContexts = contextsScrollPending,
                                     taskrcImportText = taskrcImportText,
                                     taskrcImportPreview = taskrcImportPreview,
+                                    journalTimeEnabled = journalTimeEnabled,
                                     defaultProjectEnabled = defaultProjectEnabled,
                                     defaultProject = defaultProject,
                                     taskContexts = taskContexts,
@@ -508,6 +512,7 @@ fun SettingsScreen(
                                     onTaskrcImportTextChange = viewModel::onTaskrcImportTextChange,
                                     onPreviewTaskrcImport = viewModel::previewTaskrcImport,
                                     onApplyTaskrcImport = onApplyTaskrcImport,
+                                    onJournalTimeEnabledChange = viewModel::onJournalTimeEnabledChange,
                                     onDefaultProjectEnabledChange = viewModel::onDefaultProjectEnabledChange,
                                     onDefaultProjectSelected = viewModel::onDefaultProjectSelected,
                                     onUseContext = viewModel::setActiveTaskContext,
@@ -1309,6 +1314,13 @@ private fun ContextSettingsSection(
                 text = "Task defaults",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
+            )
+
+            SettingsCheckboxRow(
+                checked = state.journalTimeEnabled,
+                onCheckedChange = actions.onJournalTimeEnabledChange,
+                label = "Journal start/stop",
+                modifier = Modifier.testTag("JournalTimeToggle"),
             )
 
             SettingsCheckboxRow(

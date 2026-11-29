@@ -292,3 +292,112 @@ fn mask_limits_and_missing_positions_are_preserved() {
         }
     }
 }
+
+#[test]
+fn journal_records_only_start_and_stop_transitions() {
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), &series("--"));
+    seed(
+        dir.path(),
+        &[(CHILD0, vec![("start", "invalid timestamp")])],
+    );
+    let replica = wrapper(dir.path());
+    let read_task = || replica.get_task(CHILD0.into()).unwrap().unwrap();
+    let update_start = |value: Option<&str>| {
+        let task = read_task();
+        let mut edit = patch(&task);
+        edit.start = StringEdit::Replace {
+            expected: task
+                .native_dates
+                .into_iter()
+                .find(|field| field.key == "start")
+                .map(|field| field.value),
+            value: value.map(str::to_owned),
+        };
+        replica
+            .update_task_with_journal(edit, Some("Began".into()), Some("Paused".into()))
+            .unwrap();
+    };
+    let annotations = || {
+        read_task()
+            .annotations
+            .into_iter()
+            .map(|annotation| annotation.description)
+            .collect::<Vec<_>>()
+    };
+
+    update_start(Some("2026-04-17T12:00:00Z"));
+    update_start(Some("2026-04-17T12:30:00Z"));
+    assert_eq!(annotations(), ["keep this note", "Began"]);
+
+    update_start(None);
+    update_start(None);
+    assert!(read_task().start.is_none());
+    assert_eq!(annotations(), ["keep this note", "Began", "Paused"]);
+}
+
+#[test]
+fn completing_an_active_occurrence_journals_stop_once() {
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), &series("--"));
+    let replica = wrapper(dir.path());
+    let mut edit = patch(&replica.get_task(CHILD0.into()).unwrap().unwrap());
+    edit.start = StringEdit::Replace {
+        expected: None,
+        value: Some("2026-04-17T12:00:00Z".into()),
+    };
+    replica.update_task(edit).unwrap();
+    let annotations_before_completion = replica
+        .get_task(CHILD0.into())
+        .unwrap()
+        .unwrap()
+        .annotations;
+    assert_eq!(annotations_before_completion.len(), 1);
+    assert_eq!(
+        annotations_before_completion[0].description,
+        "keep this note"
+    );
+
+    for _ in 0..2 {
+        replica
+            .transition_occurrence_with_journal(
+                CHILD0.into(),
+                TaskStatus::Completed,
+                true,
+                Some("Paused".into()),
+            )
+            .unwrap();
+    }
+
+    let task = replica.get_task(CHILD0.into()).unwrap().unwrap();
+    assert!(task.start.is_none());
+    assert_eq!(task.status, TaskStatus::Completed);
+    assert_eq!(task.annotations.len(), 2);
+    assert_eq!(task.annotations[0].description, "keep this note");
+    assert_eq!(task.annotations[1].description, "Paused");
+    assert_eq!(properties(dir.path(), PARENT)["mask"], "+-");
+}
+
+#[test]
+fn completion_clears_an_invalid_start_without_journaling_a_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    seed(dir.path(), &series("--"));
+    seed(
+        dir.path(),
+        &[(CHILD1, vec![("start", "invalid timestamp")])],
+    );
+    let replica = wrapper(dir.path());
+
+    replica
+        .transition_occurrence_with_journal(
+            CHILD1.into(),
+            TaskStatus::Completed,
+            true,
+            Some("Paused".into()),
+        )
+        .unwrap();
+
+    let task = replica.get_task(CHILD1.into()).unwrap().unwrap();
+    assert!(task.annotations.is_empty());
+    assert!(!properties(dir.path(), CHILD1).contains_key("start"));
+}
