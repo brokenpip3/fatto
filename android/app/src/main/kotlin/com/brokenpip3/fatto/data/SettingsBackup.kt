@@ -52,6 +52,9 @@ data class SettingsBackupSettings(
     val activeTaskContextId: String?,
     val fontSizePercent: Int = FontSize.DEFAULT_PERCENT,
     val review: ReviewSettings = ReviewSettings(),
+    val manualSyncIntervalSeconds: Int = DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS,
+    val backgroundSyncIntervalMinutes: Int = 0,
+    val syncOnStartup: Boolean = false,
 )
 
 sealed class SettingsBackupError(message: String) : IllegalArgumentException(message) {
@@ -143,6 +146,9 @@ class SettingsBackupCodec(
             .put("swipeEndToStartAction", settings.swipeEndToStartAction.persistedValue)
             .put("themeMode", settings.themeMode.storedValue)
             .put("fontSizePercent", settings.fontSizePercent)
+            .put("manualSyncIntervalSeconds", settings.manualSyncIntervalSeconds)
+            .put("backgroundSyncIntervalMinutes", settings.backgroundSyncIntervalMinutes)
+            .put("syncOnStartup", settings.syncOnStartup)
             .put("review", settings.review.toJson())
             .put("taskContexts", JSONArray(settings.taskContexts.map(::encodeTaskContext)))
             .putNullable("activeTaskContextId", settings.activeTaskContextId)
@@ -199,6 +205,21 @@ class SettingsBackupCodec(
                 } else {
                     FontSize.DEFAULT_PERCENT
                 },
+            manualSyncIntervalSeconds =
+                if (json.has("manualSyncIntervalSeconds")) {
+                    json.requiredInt("manualSyncIntervalSeconds").takeIf { it >= 0 }
+                        ?: throw JSONException("Invalid manualSyncIntervalSeconds")
+                } else {
+                    DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS
+                },
+            backgroundSyncIntervalMinutes =
+                if (json.has("backgroundSyncIntervalMinutes")) {
+                    json.requiredInt("backgroundSyncIntervalMinutes").takeIf(::isValidBackgroundSyncInterval)
+                        ?: throw JSONException("Invalid backgroundSyncIntervalMinutes")
+                } else {
+                    0
+                },
+            syncOnStartup = json.has("syncOnStartup") && json.requiredBoolean("syncOnStartup"),
             taskContexts = decodeTaskContexts(json.getJSONArray("taskContexts")),
             activeTaskContextId = json.requiredNullableString("activeTaskContextId"),
         )
@@ -304,6 +325,9 @@ class SettingsBackupService(
             repository.setSwipeEndToStartAction(settings.swipeEndToStartAction)
             repository.setThemeMode(settings.themeMode)
             repository.setFontSizePercent(settings.fontSizePercent)
+            repository.setManualSyncIntervalSeconds(settings.manualSyncIntervalSeconds)
+            repository.setBackgroundSyncIntervalMinutes(settings.backgroundSyncIntervalMinutes)
+            repository.setSyncOnStartup(settings.syncOnStartup)
             repository.setReviewSettings(settings.review)
             repository.replaceTaskContexts(settings.taskContexts)
             repository.setActiveTaskContextId(settings.activeTaskContextId)
@@ -340,6 +364,9 @@ class SettingsBackupService(
             swipeEndToStartAction = getSwipeEndToStartAction(),
             themeMode = getThemeMode(),
             fontSizePercent = getFontSizePercent(),
+            manualSyncIntervalSeconds = manualSyncIntervalSeconds.value,
+            backgroundSyncIntervalMinutes = backgroundSyncIntervalMinutes.value,
+            syncOnStartup = syncOnStartup.value,
             taskContexts = getTaskContexts(),
             activeTaskContextId = getActiveTaskContextId(),
         )

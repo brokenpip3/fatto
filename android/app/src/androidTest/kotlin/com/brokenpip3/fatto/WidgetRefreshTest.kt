@@ -99,6 +99,7 @@ class WidgetRefreshTest {
     fun testSyncWorkerSendsWidgetRefreshAfterSuccessfulSync() =
         runBlocking {
             val settings = SettingsRepositoryImpl(context)
+            val oldInterval = settings.backgroundSyncIntervalMinutes.value
             settings.saveCredentials(
                 "http://10.0.2.2:8080",
                 "3f9a1c2e-5b4d-4a6e-8f7a-2c1d3e4f5a6b",
@@ -123,6 +124,7 @@ class WidgetRefreshTest {
             )
 
             try {
+                settings.setBackgroundSyncIntervalMinutes(60)
                 val worker = TestListenableWorkerBuilder<SyncWorker>(context).build()
                 val result = worker.doWork()
 
@@ -134,6 +136,7 @@ class WidgetRefreshTest {
             } finally {
                 context.unregisterReceiver(receiver)
                 settings.clearCredentials()
+                settings.setBackgroundSyncIntervalMinutes(oldInterval)
             }
         }
 }

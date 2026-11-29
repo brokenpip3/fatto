@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -73,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -86,6 +88,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -100,6 +103,8 @@ import com.brokenpip3.fatto.data.SyncType
 import com.brokenpip3.fatto.data.TaskSwipeAction
 import com.brokenpip3.fatto.data.TaskrcImportPreview
 import com.brokenpip3.fatto.data.TaskrcImportResultType
+import com.brokenpip3.fatto.data.isValidBackgroundSyncInterval
+import com.brokenpip3.fatto.data.minBackgroundSyncIntervalMinutes
 import com.brokenpip3.fatto.data.model.TaskContext
 import com.brokenpip3.fatto.ui.common.ProjectPickerDialog
 import com.brokenpip3.fatto.ui.tasklist.TaskFilterBuilderPurpose
@@ -135,6 +140,9 @@ private enum class SettingsTab(
 }
 
 private data class SyncSettingsSectionState(
+    val manualSyncIntervalSeconds: Int,
+    val backgroundSyncIntervalMinutes: Int,
+    val syncOnStartup: Boolean,
     val syncType: SyncType,
     val syncUrl: String,
     val clientId: String,
@@ -153,6 +161,9 @@ private data class SyncSettingsSectionState(
 )
 
 private data class SyncSettingsSectionActions(
+    val onManualSyncIntervalChange: (Int) -> Unit,
+    val onBackgroundSyncIntervalChange: (Int) -> Unit,
+    val onSyncOnStartupChange: (Boolean) -> Unit,
     val onSyncTypeChange: (SyncType) -> Unit,
     val onSecretVisibleChange: (Boolean) -> Unit,
     val onSyncUrlChange: (String) -> Unit,
@@ -242,6 +253,9 @@ fun SettingsScreen(
     openContexts: Boolean = false,
     openReview: Boolean = false,
 ) {
+    val manualSyncIntervalSeconds by viewModel.manualSyncIntervalSeconds.collectAsState()
+    val backgroundSyncIntervalMinutes by viewModel.backgroundSyncIntervalMinutes.collectAsState()
+    val syncOnStartup by viewModel.syncOnStartup.collectAsState()
     val syncType by viewModel.syncType.collectAsState()
     val validationErrors by viewModel.validationErrors.collectAsState()
     val s3ValidationErrors by viewModel.s3ValidationErrors.collectAsState()
@@ -433,6 +447,9 @@ fun SettingsScreen(
                             scrollState = syncScrollState,
                             state =
                                 SyncSettingsSectionState(
+                                    manualSyncIntervalSeconds = manualSyncIntervalSeconds,
+                                    backgroundSyncIntervalMinutes = backgroundSyncIntervalMinutes,
+                                    syncOnStartup = syncOnStartup,
                                     syncType = syncType,
                                     syncUrl = syncUrl,
                                     clientId = clientId,
@@ -451,6 +468,9 @@ fun SettingsScreen(
                                 ),
                             actions =
                                 SyncSettingsSectionActions(
+                                    onManualSyncIntervalChange = viewModel::setManualSyncIntervalSeconds,
+                                    onBackgroundSyncIntervalChange = viewModel::setBackgroundSyncIntervalMinutes,
+                                    onSyncOnStartupChange = viewModel::setSyncOnStartup,
                                     onSyncTypeChange = viewModel::onSyncTypeChange,
                                     onSecretVisibleChange = { secretVisible = it },
                                     onSyncUrlChange = viewModel::onUrlChange,
@@ -1016,6 +1036,14 @@ private fun SyncSettingsSection(
             }
         }
 
+        ManualSyncIntervalSetting(state.manualSyncIntervalSeconds, actions.onManualSyncIntervalChange)
+        BackgroundSyncIntervalSetting(state.backgroundSyncIntervalMinutes, actions.onBackgroundSyncIntervalChange)
+        SettingsCheckboxRow(
+            checked = state.syncOnStartup,
+            onCheckedChange = actions.onSyncOnStartupChange,
+            label = "Sync on startup",
+        )
+
         TextButton(
             onClick = actions.onViewDiagnostics,
             modifier = Modifier.fillMaxWidth().testTag("ViewDiagnosticsButton"),
@@ -1043,6 +1071,73 @@ private fun SyncSettingsSection(
             )
         }
     }
+}
+
+@Composable
+private fun ManualSyncIntervalSetting(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    var input by rememberSaveable(value) { mutableStateOf(value.toString()) }
+
+    TextField(
+        value = input,
+        onValueChange = { text ->
+            if (text.isEmpty()) {
+                input = text
+            } else if (text.all { it in '0'..'9' }) {
+                text.toIntOrNull()?.let { seconds ->
+                    input = text
+                    onValueChange(seconds)
+                }
+            }
+        },
+        label = { Text("Manual sync interval (s)") },
+        supportingText = { Text("0 = no wait") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) input = value.toString() },
+        shape = MaterialTheme.shapes.medium,
+        colors = FattoFieldDefaults.filledColors(),
+    )
+}
+
+@Composable
+private fun BackgroundSyncIntervalSetting(
+    value: Int,
+    onValueChange: (Int) -> Unit,
+) {
+    var input by rememberSaveable(value) { mutableStateOf(value.toString()) }
+    val minutes = input.toIntOrNull()
+    val valid = minutes != null && isValidBackgroundSyncInterval(minutes)
+    val focusManager = LocalFocusManager.current
+
+    TextField(
+        value = input,
+        onValueChange = { text ->
+            if (text.isEmpty() || (text.all { it in '0'..'9' } && text.toIntOrNull() != null)) input = text
+        },
+        label = { Text("Background sync interval (min)") },
+        supportingText = { Text("0 = off · Minimum $minBackgroundSyncIntervalMinutes min") },
+        isError = input.isNotEmpty() && !valid,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .onFocusChanged { focus ->
+                    if (!focus.isFocused) {
+                        if (minutes != null && valid && minutes != value) onValueChange(minutes)
+                        input = if (valid) minutes.toString() else value.toString()
+                    }
+                },
+        shape = MaterialTheme.shapes.medium,
+        colors = FattoFieldDefaults.filledColors(),
+    )
 }
 
 @Composable

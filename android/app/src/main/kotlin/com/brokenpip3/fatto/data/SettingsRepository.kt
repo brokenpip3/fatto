@@ -46,6 +46,11 @@ enum class SyncType(val value: String) {
     }
 }
 
+const val DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS = 30
+val minBackgroundSyncIntervalMinutes = androidx.work.PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS.toInt() / 60_000
+
+fun isValidBackgroundSyncInterval(minutes: Int): Boolean = minutes == 0 || minutes >= minBackgroundSyncIntervalMinutes
+
 @Suppress("TooManyFunctions")
 interface SettingsRepository {
     val reviewSettings: StateFlow<ReviewSettings>
@@ -121,6 +126,17 @@ interface SettingsRepository {
     fun getSortDirection(): String
 
     fun setSortDirection(value: String)
+
+    val manualSyncIntervalSeconds: StateFlow<Int>
+
+    fun setManualSyncIntervalSeconds(value: Int)
+
+    val backgroundSyncIntervalMinutes: StateFlow<Int>
+    val syncOnStartup: StateFlow<Boolean>
+
+    fun setBackgroundSyncIntervalMinutes(value: Int)
+
+    fun setSyncOnStartup(value: Boolean)
 
     fun getSyncType(): SyncType
 
@@ -259,6 +275,40 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
             Log.e("SettingsRepository", "Failed to initialize EncryptedSharedPreferences", e)
             null
         }
+
+    private val _manualSyncIntervalSeconds =
+        MutableStateFlow(
+            sharedPreferences?.getInt("manual_sync_interval_seconds", DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS)
+                ?.takeIf { it >= 0 } ?: DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS,
+        )
+    override val manualSyncIntervalSeconds: StateFlow<Int> = _manualSyncIntervalSeconds.asStateFlow()
+
+    override fun setManualSyncIntervalSeconds(value: Int) {
+        require(value >= 0)
+        sharedPreferences?.edit()?.putInt("manual_sync_interval_seconds", value)?.apply()
+        _manualSyncIntervalSeconds.value = value
+    }
+
+    private val _backgroundSyncIntervalMinutes =
+        MutableStateFlow(
+            sharedPreferences?.getInt("background_sync_interval_minutes", 0)
+                ?.takeIf(::isValidBackgroundSyncInterval) ?: 0,
+        )
+    override val backgroundSyncIntervalMinutes = _backgroundSyncIntervalMinutes.asStateFlow()
+
+    private val _syncOnStartup = MutableStateFlow(sharedPreferences?.getBoolean("sync_on_startup", false) ?: false)
+    override val syncOnStartup = _syncOnStartup.asStateFlow()
+
+    override fun setBackgroundSyncIntervalMinutes(value: Int) {
+        require(isValidBackgroundSyncInterval(value))
+        sharedPreferences?.edit()?.putInt("background_sync_interval_minutes", value)?.apply()
+        _backgroundSyncIntervalMinutes.value = value
+    }
+
+    override fun setSyncOnStartup(value: Boolean) {
+        sharedPreferences?.edit()?.putBoolean("sync_on_startup", value)?.apply()
+        _syncOnStartup.value = value
+    }
 
     private val themeModeSettings = ThemeModeSettings(sharedPreferences)
 

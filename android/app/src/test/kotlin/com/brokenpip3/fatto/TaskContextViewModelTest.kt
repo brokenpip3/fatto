@@ -1,5 +1,6 @@
 package com.brokenpip3.fatto
 
+import com.brokenpip3.fatto.data.DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS
 import com.brokenpip3.fatto.data.TaskRepository
 import com.brokenpip3.fatto.data.model.Task
 import com.brokenpip3.fatto.data.model.TaskContext
@@ -225,6 +226,7 @@ class TaskContextViewModelTest {
     @Test
     fun `sync failure emits sanitized repository error`() =
         runTest {
+            every { repository.manualSyncIntervalSeconds } returns MutableStateFlow(DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS)
             coEvery { repository.sync() } throws IllegalStateException("private sync secret")
             every { repository.safeSyncError(any()) } returns "[redacted]"
             val viewModel = TaskViewModel(repository, FixedTaskTimeSource())
@@ -234,6 +236,25 @@ class TaskContextViewModelTest {
             advanceUntilIdle()
 
             assertEquals("Sync failed: [redacted]", event.await())
+        }
+
+    @Test
+    fun `changing the manual sync interval applies to the next attempt`() =
+        runTest {
+            val interval = MutableStateFlow(DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS)
+            every { repository.manualSyncIntervalSeconds } returns interval
+            val viewModel = TaskViewModel(repository, FixedTaskTimeSource())
+
+            viewModel.sync()
+            advanceUntilIdle()
+            viewModel.sync()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { repository.sync() }
+
+            interval.value = 0
+            viewModel.sync()
+            advanceUntilIdle()
+            coVerify(exactly = 2) { repository.sync() }
         }
 
     @Test

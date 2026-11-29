@@ -31,6 +31,7 @@ class TaskRepository(
     private var replica: ReplicaWrapper? = null
     private val _tasks = MutableStateFlow<List<Task>>(emptyList())
     override val tasks: StateFlow<List<Task>> = _tasks.asStateFlow()
+    val manualSyncIntervalSeconds = settingsRepository.manualSyncIntervalSeconds
     val showCompleted: StateFlow<Boolean> = settingsRepository.showCompleted
     val showInternalTags: StateFlow<Boolean> = settingsRepository.showInternalTags
     val showEmptyProjects: StateFlow<Boolean> = settingsRepository.showEmptyProjects

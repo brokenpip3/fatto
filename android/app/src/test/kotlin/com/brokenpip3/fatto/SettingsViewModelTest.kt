@@ -1,5 +1,6 @@
 package com.brokenpip3.fatto
 
+import com.brokenpip3.fatto.data.DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS
 import com.brokenpip3.fatto.data.S3Credentials
 import com.brokenpip3.fatto.data.SettingsRepository
 import com.brokenpip3.fatto.data.SyncCredentials
@@ -563,6 +564,23 @@ class SettingsViewModelTest {
         override val swipeStartToEndAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val swipeEndToStartAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val fontSizePercent = MutableStateFlow(100)
+        override val backgroundSyncIntervalMinutes = MutableStateFlow(0)
+        override val syncOnStartup = MutableStateFlow(false)
+
+        override fun setBackgroundSyncIntervalMinutes(value: Int) {
+            backgroundSyncIntervalMinutes.value = value
+        }
+
+        override fun setSyncOnStartup(value: Boolean) {
+            syncOnStartup.value = value
+        }
+
+        override val manualSyncIntervalSeconds = MutableStateFlow(DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS)
+
+        override fun setManualSyncIntervalSeconds(value: Int) {
+            manualSyncIntervalSeconds.value = value
+        }
+
         override val themeMode = MutableStateFlow(ThemeMode.SYSTEM)
         override val taskContexts: StateFlow<List<TaskContext>> = MutableStateFlow(emptyList())
         override val activeTaskContextId: StateFlow<String?> = MutableStateFlow(null)

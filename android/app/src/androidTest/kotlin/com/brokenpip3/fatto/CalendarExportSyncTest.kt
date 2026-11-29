@@ -48,6 +48,7 @@ class CalendarExportSyncTest {
         runBlocking {
             val context = ApplicationProvider.getApplicationContext<Context>()
             val settings = SettingsRepositoryImpl(context)
+            val oldInterval = settings.backgroundSyncIntervalMinutes.value
             val oldType = settings.getSyncType()
             val oldServer = settings.getCredentials()
             val oldS3 = settings.getS3Credentials()
@@ -62,6 +63,7 @@ class CalendarExportSyncTest {
             CalendarProviderFixture(context).use { fixture ->
                 val controller = CalendarExportController(store) { CalendarExportScheduler.request(context) }
                 try {
+                    settings.setBackgroundSyncIntervalMinutes(60)
                     assertTrue(settings.replaceSyncSettings(SyncType.SERVER, credentials, null))
                     val task =
                         remote.addTask(
@@ -85,6 +87,7 @@ class CalendarExportSyncTest {
                     store.updateConfig(oldConfig.enabled, oldConfig.respectWait, oldConfig.target)
                     store.writeStatus(oldStatus)
                     settings.replaceSyncSettings(oldType, oldServer, oldS3)
+                    settings.setBackgroundSyncIntervalMinutes(oldInterval)
                     remote.destroy()
                     directory.deleteRecursively()
                 }

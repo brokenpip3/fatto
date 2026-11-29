@@ -81,6 +81,9 @@ class SettingsBackupTest {
                 setSwipeEndToStartAction(TaskSwipeAction.DELETE)
                 setThemeMode(ThemeMode.DARK)
                 setFontSizePercent(140)
+                setManualSyncIntervalSeconds(17)
+                setBackgroundSyncIntervalMinutes(45)
+                setSyncOnStartup(true)
                 replaceTaskContexts(listOf(TaskContext(id = "ctx", name = "Work", expressionText = "+work")))
                 setActiveTaskContextId("ctx")
             }
@@ -104,6 +107,9 @@ class SettingsBackupTest {
         assertEquals(TaskSwipeAction.DELETE, target.getSwipeEndToStartAction())
         assertEquals(ThemeMode.DARK, target.getThemeMode())
         assertEquals(140, target.getFontSizePercent())
+        assertEquals(17, target.manualSyncIntervalSeconds.value)
+        assertEquals(45, target.backgroundSyncIntervalMinutes.value)
+        assertTrue(target.syncOnStartup.value)
         assertEquals(listOf(TaskContext(id = "ctx", name = "Work", expressionText = "+work")), target.getTaskContexts())
         assertEquals("ctx", target.getActiveTaskContextId())
     }
@@ -259,6 +265,23 @@ class SettingsBackupTest {
         override val swipeStartToEndAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val swipeEndToStartAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val fontSizePercent = MutableStateFlow(100)
+        override val backgroundSyncIntervalMinutes = MutableStateFlow(0)
+        override val syncOnStartup = MutableStateFlow(false)
+
+        override fun setBackgroundSyncIntervalMinutes(value: Int) {
+            backgroundSyncIntervalMinutes.value = value
+        }
+
+        override fun setSyncOnStartup(value: Boolean) {
+            syncOnStartup.value = value
+        }
+
+        override val manualSyncIntervalSeconds = MutableStateFlow(DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS)
+
+        override fun setManualSyncIntervalSeconds(value: Int) {
+            manualSyncIntervalSeconds.value = value
+        }
+
         override val themeMode = MutableStateFlow(ThemeMode.SYSTEM)
         private val contexts = MutableStateFlow<List<TaskContext>>(emptyList())
         override val taskContexts: StateFlow<List<TaskContext>> = contexts
