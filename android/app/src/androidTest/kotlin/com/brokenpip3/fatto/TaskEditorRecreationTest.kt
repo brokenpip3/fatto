@@ -1,6 +1,8 @@
 package com.brokenpip3.fatto
 
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
@@ -47,7 +50,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.TimeZone
 import java.util.UUID
 
@@ -102,10 +106,17 @@ class TaskEditorRecreationTest {
             )
         compose.waitUntilAtLeastOneExists(hasTestTag("AddTaskDialog"), 10_000)
         compose.onNodeWithTag("DescriptionInput").performTextReplacement("$title edited")
-        compose.onNode(hasContentDescription("Due") and hasClickAction()).performScrollTo().performClick()
-        val date = LocalDate.now(ZoneOffset.UTC)
-        compose.onNodeWithText("Today", substring = true).performScrollTo().performClick().assertIsSelected()
-        compose.onNodeWithText("Set time").performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Due") and hasClickAction())
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+        compose.waitUntilAtLeastOneExists(hasText("Set time"), 10_000)
+        val today = compose.onNodeWithText("Today", substring = true)
+        val dayLabel = today.fetchSemanticsNode().config[SemanticsProperties.Text].single().text.removePrefix("Today, ")
+        val date = LocalDate.parse(dayLabel, DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL))
+        today.performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }.assertIsSelected()
+        compose.onNodeWithText("Set time")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithText("Continue").performClick()
         setClock()
         TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
@@ -114,7 +125,7 @@ class TaskEditorRecreationTest {
         compose.onAllNodes(clockFields)[0].assertTextEquals("10")
         compose.onAllNodes(clockFields)[1].assertTextEquals("15")
         compose.onNodeWithText("Europe/Rome", substring = true).assertExists()
-        compose.onNodeWithText("Today", substring = true).assertIsSelected()
+        compose.onNodeWithText(dayLabel, substring = true).assertIsSelected()
         runBlocking {
             repository.loadTasks()
             assertTrue(repository.tasks.value.none { it.description.startsWith(prefix) })
@@ -237,8 +248,13 @@ class TaskEditorRecreationTest {
             )
         compose.waitUntilAtLeastOneExists(hasTestTag("AddTaskDialog"), 10_000)
         compose.onNodeWithTag("DescriptionInput").performTextReplacement("$title edited")
-        compose.onNode(hasContentDescription("Due") and hasClickAction()).performScrollTo().performClick()
-        compose.onNodeWithText("Set time").performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Due") and hasClickAction())
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
+        compose.waitUntilAtLeastOneExists(hasText("Set time"), 10_000)
+        compose.onNodeWithText("Set time")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithText("Task time display").assertExists()
         scenario!!.recreate()
         compose.waitUntilAtLeastOneExists(hasText("Task time display"), 10_000)
