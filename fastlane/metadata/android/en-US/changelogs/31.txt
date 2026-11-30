@@ -1,0 +1,6 @@
+- Support tag exclusions in filters and saved contexts
+- Improve task creation dialog and keyboard handling
+- Add "Add next tag" action to review settings
+- Optionally skip tasks with wait dates while reviewing
+- Configure minimum sync interval and sync on startup
+- Add journaling support with configurable journal.time settings

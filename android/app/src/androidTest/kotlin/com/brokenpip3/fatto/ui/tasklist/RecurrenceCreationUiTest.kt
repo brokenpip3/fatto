@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -92,7 +94,9 @@ class RecurrenceCreationUiTest {
         compose.onNodeWithTag("RecurrenceIntervalInput").performTextReplacement("3")
         compose.onNodeWithText("Days").performClick()
         compose.onNodeWithText("Months", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Clear Until").performScrollTo().performClick()
+        val clearUntil = compose.onNodeWithText("Clear Until")
+        clearUntil.performScrollTo().performSemanticsAction(SemanticsActions.OnClick) { it() }
+        clearUntil.assertDoesNotExist()
         compose.runOnIdle { assertEquals(RecurrenceRule("daily", "2030-01-01T00:00:00Z"), rule.value) }
         compose.onNodeWithText("Apply").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(RecurrenceRule("3months", null), rule.value) }

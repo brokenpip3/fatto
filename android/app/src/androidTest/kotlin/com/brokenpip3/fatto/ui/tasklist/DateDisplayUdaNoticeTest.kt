@@ -1,5 +1,7 @@
 package com.brokenpip3.fatto.ui.tasklist
 
+import android.view.inspector.WindowInspector
+import androidx.activity.ComponentDialog
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
 import com.brokenpip3.fatto.DateDisplayConsentTestRule
 import com.brokenpip3.fatto.data.TaskDateValue
@@ -55,25 +58,32 @@ class DateDisplayUdaNoticeTest {
 
     private fun enable() = compose.onNodeWithText("Set time").performSemanticsAction(SemanticsActions.OnClick) { it() }
 
-    @Test fun cancelAndBackDeclineOnlyThisAttemptWithoutWrites() {
+    @androidx.test.filters.SdkSuppress(minSdkVersion = 29)
+    @Test
+    fun cancelAndBackDeclineOnlyThisAttemptWithoutWrites() {
         showPicker()
         enable()
         compose.onNodeWithText("Task time display").assertIsDisplayed()
         compose.onNode(hasText("Cancel") and hasAnyAncestor(hasTestTag("DateDisplayUdaNotice"))).performClick()
         compose.onNodeWithText("Set time").assertIsOff()
         assertFalse(marker.exists())
+        val pickerDialog = compose.runOnIdle { attachedDialogs().single() }
         enable()
         compose.onNodeWithText("Task time display").assertIsDisplayed()
-        assertTrue(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
-                android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK,
-            ),
-        )
+        compose.runOnIdle {
+            val noticeDialog = attachedDialogs().single { it !== pickerDialog }
+            noticeDialog.onBackPressedDispatcher.onBackPressed()
+        }
         compose.waitUntil(5000) { compose.onAllNodes(hasText("Task time display")).fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Set time").assertIsOff()
         assertFalse(marker.exists())
         assertEquals(0, writes)
     }
+
+    private fun attachedDialogs(): List<ComponentDialog> =
+        WindowInspector.getGlobalWindowViews()
+            .mapNotNull { it.findViewTreeLifecycleOwner() as? ComponentDialog }
+            .distinct()
 
     @Test fun continueRemembersAcceptanceWithoutSavingAndDoesNotAskAgain() {
         showPicker()

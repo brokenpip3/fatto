@@ -5,6 +5,7 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.brokenpip3.fatto.data.SettingsRepositoryImpl
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -135,23 +137,27 @@ class TagsIntegrationTest {
         composeTestRule.onNodeWithContentDescription("Add Task").performClick()
         composeTestRule.onNodeWithText("Description").performTextInput(taskDescription)
 
-        // Add tags in non-alphabetical order
-        composeTestRule.onNode(hasContentDescription("TagInput")).performTextInput("zebra")
-        composeTestRule.onNodeWithContentDescription("AddTagButton").performClick()
-        composeTestRule.onNode(hasContentDescription("TagInput")).performTextInput("apple")
-        composeTestRule.onNodeWithContentDescription("AddTagButton").performClick()
-        composeTestRule.onNode(hasContentDescription("TagInput")).performTextInput("banana")
-        composeTestRule.onNodeWithContentDescription("AddTagButton").performClick()
+        val tagInput = composeTestRule.onNode(hasContentDescription("TagInput"))
+        val addTag = composeTestRule.onNodeWithContentDescription("AddTagButton")
+        for (tag in listOf("zebra", "apple", "banana")) {
+            tagInput.performScrollTo().performTextInput(tag)
+            addTag.performScrollTo().performClick()
+            composeTestRule.onNodeWithContentDescription("Remove $tag").assertExists()
+        }
 
         composeTestRule.onNodeWithText("Create").performClick()
-        composeTestRule.waitUntilDoesNotExist(hasText("New Task"), 15000)
-
+        composeTestRule.waitUntilDoesNotExist(hasTestTag("AddTaskDialog"), 15000)
         composeTestRule.waitUntilAtLeastOneExists(hasText(taskDescription), 15000)
 
-        // Tags should exist.
-        composeTestRule.onNodeWithText("apple").assertExists()
-        composeTestRule.onNodeWithText("banana").assertExists()
-        composeTestRule.onNodeWithText("zebra").assertExists()
+        val tagNodes =
+            composeTestRule.onAllNodes(
+                hasAnyAncestor(hasContentDescription(taskDescription)) and (hasText("apple") or hasText("banana") or hasText("zebra")),
+                useUnmergedTree = true,
+            )
+        assertEquals(
+            listOf("apple", "banana", "zebra"),
+            tagNodes.fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].single().text },
+        )
     }
 
     @Test
