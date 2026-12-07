@@ -6,6 +6,42 @@ use support::{patch, properties, seed, wrapper, CHILD0};
 use taskchampion_android::{StringEdit, TaskStatus};
 
 #[test]
+fn pending_request_can_stop_an_iterative_timer_without_demoting_the_task() {
+    let dir = tempfile::tempdir().unwrap();
+    seed(
+        dir.path(),
+        &[(
+            CHILD0,
+            vec![
+                ("description", "Running iteration"),
+                ("status", "iterative"),
+                ("iter", "daily"),
+                ("iter_type", "fixed"),
+                ("due", "1893456000"),
+                ("start", "1893452400"),
+            ],
+        )],
+    );
+    let replica = wrapper(dir.path());
+    replica
+        .transition_occurrence_with_journal(
+            CHILD0.into(),
+            TaskStatus::Pending,
+            true,
+            Some("Stopped the timer".into()),
+        )
+        .unwrap();
+
+    let task = properties(dir.path(), CHILD0);
+    assert_eq!(task["status"], "iterative");
+    assert_eq!(task["iter"], "daily");
+    assert!(!task.contains_key("start"));
+    assert!(task
+        .iter()
+        .any(|(key, value)| { key.starts_with("annotation_") && value == "Stopped the timer" }));
+}
+
+#[test]
 fn synced_iteration_completes_once_and_preserves_a_valid_schedule() {
     let dir = tempfile::tempdir().unwrap();
     seed(

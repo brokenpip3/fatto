@@ -571,18 +571,21 @@ impl ReplicaWrapper {
         if completes_iteration {
             iteration::validate_timestamps(task, &["due", "scheduled", "wait", "until"])?;
         }
-        if current == taskchampion::Status::Iterative && status == TaskStatus::Pending {
+        let keep_iteration =
+            current == taskchampion::Status::Iterative && status == TaskStatus::Pending;
+        let stops_timer = stop_active && task.get_value("start").is_some();
+        if keep_iteration && !stops_timer {
             return Ok(());
         }
         let mut ops = Operations::new();
-        if stop_active && task.get_value("start").is_some() {
+        if stops_timer {
             let was_started = recurrence::timestamp(task, "start").is_some();
             task.set_timestamp("start", None, &mut ops)?;
             if let Some(description) = stop_annotation.filter(|_| was_started) {
                 append_annotation(task, description, &mut ops)?;
             }
         }
-        if TaskStatus::from(current.clone()) != status {
+        if !keep_iteration && TaskStatus::from(current.clone()) != status {
             if restores_iteration {
                 // A deleted iteration retains its rule and can be restored.
                 iteration::validate_timestamps(task, &["due", "scheduled", "wait", "entry"])?;

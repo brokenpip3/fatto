@@ -88,7 +88,7 @@ internal fun RepeatControl(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier =
             Modifier.widthIn(min = FattoMetrics.minTouchTarget).semantics(mergeDescendants = true) {
-                contentDescription = if (iterative || interval == null) label else "Repeat, $label"
+                contentDescription = if (iterative || interval != null) "Repeat, $label" else label
             },
     ) {
         IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(FattoMetrics.minTouchTarget).testTag("RepeatControl")) {

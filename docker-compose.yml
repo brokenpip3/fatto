@@ -105,6 +105,14 @@ services:
         sync.encryption_secret=$$SYNC_SECRET
         recurrence=off
         TASKRC
-        task sync &&
+        attempts=0
+        until task sync; do
+          attempts=$$((attempts + 1))
+          if [ "$$attempts" -ge 10 ]; then
+            echo 'Taskwarrior 3.6 could not sync after 10 attempts.' >&2
+            exit 1
+          fi
+          sleep 2
+        done
         echo 'Client seeded. Ready to sync.' &&
         exec tail -f /dev/null
