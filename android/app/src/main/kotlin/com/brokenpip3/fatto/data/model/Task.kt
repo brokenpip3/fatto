@@ -27,6 +27,7 @@ data class Task(
     val end: String? = null,
     val dateModes: uniffi.taskchampion_android.DateDisplayModes = calendarDateModes(),
 ) {
+    val isOpen: Boolean get() = status == TaskStatus.Pending || status == TaskStatus.Iterative
     val isRecurrenceTemplate: Boolean get() =
         status == TaskStatus.Recurring ||
             (recurrence?.let { it.parent == null && it.imask == null && (it.recur != null || it.mask != null) } == true)
@@ -37,7 +38,7 @@ data class Task(
         } == true
     val isActionableStatus: Boolean get() =
         !isRecurrenceTemplate &&
-            (status == TaskStatus.Pending || status == TaskStatus.Completed || status == TaskStatus.Deleted)
+            (isOpen || status == TaskStatus.Completed || status == TaskStatus.Deleted)
     val userTags: List<String>
         get() = tags.filter { !isSynthetic(it) }.sorted()
 }

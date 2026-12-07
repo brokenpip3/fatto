@@ -19,13 +19,9 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -73,7 +68,6 @@ import kotlinx.coroutines.launch
 import uniffi.taskchampion_android.RecurrenceRulePatch
 import uniffi.taskchampion_android.TaskEditPatch
 import uniffi.taskchampion_android.TaskStatus
-import java.time.Instant
 
 class SeriesEditorActions(
     val save: suspend (TaskEditPatch, RecurrenceRulePatch, Boolean) -> TaskEditResult,
@@ -254,7 +248,22 @@ fun RecurrenceTemplateSheet(
                 if (dirty) confirmClose = true else onDismiss()
             }
         }) {
-            BackHandler(enabled = embedded) { back() }
+            BackHandler(enabled = embedded) { if (picker == SeriesDate.Until) picker = null else back() }
+            if (picker == SeriesDate.Until) {
+                RepeatDatePicker(
+                    "Until", rule.until, firstDayOfWeek,
+                    onCancel = { picker = null },
+                    onSelect = {
+                        rule = rule.copy(until = it)
+                        picker = null
+                    },
+                    onClear = {
+                        rule = rule.copy(until = null)
+                        picker = null
+                    },
+                )
+                return@SeriesEditorSurface
+            }
             Column(
                 Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(FattoSpacing.large),
                 verticalArrangement = Arrangement.spacedBy(FattoSpacing.medium),
@@ -369,24 +378,20 @@ fun RecurrenceTemplateSheet(
                             )
                         }
                     }
-                    if (effectiveFontScale() >= FattoMetrics.largeFontScale) {
-                        Column(verticalArrangement = Arrangement.spacedBy(FattoSpacing.small)) {
-                            SaveButton()
-                            TextButton(onClick = { cancel() }, enabled = !saving) { Text("Cancel") }
-                        }
-                    } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FattoSpacing.small)) {
-                            SaveButton()
-                            TextButton(onClick = { cancel() }, enabled = !saving) { Text("Cancel") }
+
+                    @Composable
+                    fun SeriesActions() {
+                        SaveButton()
+                        TextButton(onClick = { cancel() }, enabled = !saving) { Text("Cancel") }
+                        if (!changingSchedule && active) {
+                            DestructiveRepeatButton("Stop series", onClick = { confirmStop = true }, enabled = !saving)
                         }
                     }
-                }
-                if (!changingSchedule && active) {
-                    HorizontalDivider()
-                    TextButton(
-                        onClick = { confirmStop = true }, enabled = !saving,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Stop series") }
+                    if (effectiveFontScale() >= FattoMetrics.largeFontScale) {
+                        Column(verticalArrangement = Arrangement.spacedBy(FattoSpacing.small)) { SeriesActions() }
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(FattoSpacing.small)) { SeriesActions() }
+                    }
                 }
             }
         }
@@ -451,70 +456,51 @@ fun RecurrenceTemplateSheet(
             }, dismissButton = { TextButton(onClick = { confirmStop = false }) { Text("Cancel") } },
         )
     }
-    if (visible && picker != null && !saving && active) {
+    if (visible && picker != null && picker != SeriesDate.Until && !saving && active) {
         val value =
             when (picker) {
                 SeriesDate.Due -> due
                 SeriesDate.Wait -> wait
                 SeriesDate.Scheduled -> scheduled
-                else -> rule.until
+                else -> null
             }
-        if (picker == SeriesDate.Until) {
-            val state = rememberDatePickerState(initialSelectedDateMillis = DateTimeUtils.parseToInstant(value)?.toEpochMilli())
-            DatePickerDialog(
-                onDismissRequest = { picker = null },
-                confirmButton = {
-                    TextButton(onClick = {
-                        rule = rule.copy(until = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).toString() })
-                        picker = null
-                    }) { Text("OK") }
-                },
-                dismissButton = {
-                    TextButton(onClick = {
-                        rule = rule.copy(until = null)
-                        picker = null
-                    }) { Text("Clear") }
-                },
-            ) { DatePicker(state) }
-        } else {
-            val field = picker!!.name.lowercase()
+        val field = picker!!.name.lowercase()
 
-            val presentation =
-                TaskDateValue(value ?: baseline.nativeDates[field].takeUnless { field in explicitDateClears }, dateModes.forField(field))
+        val presentation =
+            TaskDateValue(value ?: baseline.nativeDates[field].takeUnless { field in explicitDateClears }, dateModes.forField(field))
 
-            fun select(
-                selection: TaskDateValue,
-                clear: Boolean,
-            ) {
-                val selected = if (clear) selection else TaskDateTime.confirmEditorSelection(value, presentation, selection)
-                dateModes = dateModes.withField(field, selected.mode)
-                explicitDateClears = if (clear) explicitDateClears + field else explicitDateClears - field
-                when (picker) {
-                    SeriesDate.Due -> due = selected.timestamp
-                    SeriesDate.Scheduled -> scheduled = selected.timestamp
-                    SeriesDate.Wait -> wait = selected.timestamp
-                    else -> Unit
+        fun select(
+            selection: TaskDateValue,
+            clear: Boolean,
+        ) {
+            val selected = if (clear) selection else TaskDateTime.confirmEditorSelection(value, presentation, selection)
+            dateModes = dateModes.withField(field, selected.mode)
+            explicitDateClears = if (clear) explicitDateClears + field else explicitDateClears - field
+            when (picker) {
+                SeriesDate.Due -> due = selected.timestamp
+                SeriesDate.Scheduled -> scheduled = selected.timestamp
+                SeriesDate.Wait -> wait = selected.timestamp
+                else -> Unit
+            }
+            val original =
+                when (field) {
+                    "due" -> baseline.due
+                    "wait" -> baseline.wait
+                    else -> baseline.scheduled
                 }
-                val original =
-                    when (field) {
-                        "due" -> baseline.due
-                        "wait" -> baseline.wait
-                        else -> baseline.scheduled
-                    }
-                val changed =
-                    DateTimeUtils.parseToInstant(original) != DateTimeUtils.parseToInstant(selected.timestamp) ||
-                        (clear && baseline.nativeDates[field] != null)
-                dirtyDates = if (changed) dirtyDates + field else dirtyDates - field
-                picker = null
-            }
-            DateTimePickerDialog(
-                presentation,
-                firstDayOfWeek,
-                onConfirm = { select(it, false) },
-                onClear = { select(TaskDateValue(null, uniffi.taskchampion_android.DateDisplayMode.CALENDAR_DATE), true) },
-                onDismiss = { picker = null },
-            )
+            val changed =
+                DateTimeUtils.parseToInstant(original) != DateTimeUtils.parseToInstant(selected.timestamp) ||
+                    (clear && baseline.nativeDates[field] != null)
+            dirtyDates = if (changed) dirtyDates + field else dirtyDates - field
+            picker = null
         }
+        DateTimePickerDialog(
+            presentation,
+            firstDayOfWeek,
+            onConfirm = { select(it, false) },
+            onClear = { select(TaskDateValue(null, uniffi.taskchampion_android.DateDisplayMode.CALENDAR_DATE), true) },
+            onDismiss = { picker = null },
+        )
     }
 }
 

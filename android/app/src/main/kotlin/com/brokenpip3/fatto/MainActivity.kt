@@ -86,6 +86,7 @@ import com.brokenpip3.fatto.ui.reports.ReportsScreen
 import com.brokenpip3.fatto.ui.settings.SettingsScreen
 import com.brokenpip3.fatto.ui.tags.TagsScreen
 import com.brokenpip3.fatto.ui.tasklist.AddTaskDialog
+import com.brokenpip3.fatto.ui.tasklist.InitialTaskFields
 import com.brokenpip3.fatto.ui.tasklist.RecurrenceTemplateSheet
 import com.brokenpip3.fatto.ui.tasklist.ReviewSheet
 import com.brokenpip3.fatto.ui.tasklist.SeriesEditorActions
@@ -224,6 +225,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val themeMode by settingsViewModel.themeMode.collectAsState()
             val fontSizePercent by settingsViewModel.fontSizePercent.collectAsState()
+            val iterationWritingEnabled by settingsViewModel.iterationWritingEnabled.collectAsState()
             val systemDarkTheme = isSystemInDarkTheme()
             val darkTheme =
                 when (themeMode) {
@@ -444,9 +446,10 @@ class MainActivity : ComponentActivity() {
                                     AddTaskDialog(
                                         availableProjects = selectableProjects,
                                         availableTags = availableTags.toList(),
-                                        initialProject = initialProject,
-                                        initialTags = selectedTags.toList(),
-                                        initialDescription = dialogInitialDescription ?: "",
+                                        initial =
+                                            InitialTaskFields(
+                                                initialProject, selectedTags.toList(), dialogInitialDescription.orEmpty(),
+                                            ),
                                         onDismiss = { showAddTaskDialog = false },
                                         onConfirm = { props, openEditor, clears ->
                                             lifecycleScope.launch { taskViewModel.createTask(props, null, openEditor, clears) }
@@ -461,6 +464,14 @@ class MainActivity : ComponentActivity() {
                                             ->
                                             taskViewModel.createTask(props, rule, openEditor, clears)
                                         },
+                                        onCreateIterative =
+                                            if (iterationWritingEnabled) {
+                                                { props, rule, openEditor, clears ->
+                                                    taskViewModel.createTask(props, null, openEditor, clears, iteration = rule)
+                                                }
+                                            } else {
+                                                null
+                                            },
                                     )
                                 }
 
@@ -484,6 +495,14 @@ class MainActivity : ComponentActivity() {
                                                 stop = { uuid -> taskViewModel.stopSeries(uuid) },
                                                 convert = { patch, rule -> taskViewModel.convertTaskToRecurring(patch, rule) },
                                             ),
+                                        onEditIteration =
+                                            if (iterationWritingEnabled &&
+                                                !editingReview
+                                            ) {
+                                                taskViewModel::editIteration
+                                            } else {
+                                                null
+                                            },
                                         autoWaiting = taskViewModel.autoWaiting.collectAsState().value,
                                         onSave = { updatedTask ->
                                             if (editingReview) {

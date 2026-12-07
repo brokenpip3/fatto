@@ -70,6 +70,7 @@ internal object TaskEditorSavedState {
                 "kind",
                 when (value) {
                     TaskStatus.Pending -> "pending"
+                    TaskStatus.Iterative -> "iterative"
                     TaskStatus.Completed -> "completed"
                     TaskStatus.Deleted -> "deleted"
                     TaskStatus.Recurring -> "recurring"
@@ -82,6 +83,7 @@ internal object TaskEditorSavedState {
     private fun status(value: JSONObject): TaskStatus =
         when (value.getString("kind")) {
             "pending" -> TaskStatus.Pending
+            "iterative" -> TaskStatus.Iterative
             "completed" -> TaskStatus.Completed
             "deleted" -> TaskStatus.Deleted
             "recurring" -> TaskStatus.Recurring

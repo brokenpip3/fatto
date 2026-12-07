@@ -77,6 +77,9 @@ import com.brokenpip3.fatto.ui.theme.FattoSpacing
 import com.brokenpip3.fatto.ui.theme.effectiveFontScale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import uniffi.taskchampion_android.IterationBaseline
+import uniffi.taskchampion_android.IterationEdit
+import uniffi.taskchampion_android.IterationMode
 import uniffi.taskchampion_android.RecurrenceDiagnostic
 import uniffi.taskchampion_android.TaskEditPatch
 import uniffi.taskchampion_android.TaskStatus
@@ -104,6 +107,7 @@ fun TaskDetailBottomSheet(
     showCompleted: Boolean = true,
     onAddDependencies: suspend (String, List<String>) -> Unit = { _, _ -> },
     onRemoveDependency: suspend (String, String) -> Unit = { _, _ -> },
+    onEditIteration: (suspend (TaskEditPatch, IterationBaseline, IterationEdit) -> TaskEditResult)? = null,
 ) {
     var baseline by rememberSaveable(task.uuid, saver = TaskEditorSavedState.taskStateSaver) { mutableStateOf(task) }
     var saveError by rememberSaveable(task.uuid) { mutableStateOf<String?>(null) }
@@ -150,9 +154,9 @@ fun TaskDetailBottomSheet(
     // Live flags — the `task` param is a snapshot; recompute from local state + allTasks
     val isBlockedLive =
         dependencies.any { depUuid ->
-            allTasks.find { it.uuid == depUuid }?.status == TaskStatus.Pending
+            allTasks.find { it.uuid == depUuid }?.isOpen == true
         }
-    val isBlockingLive = blockingTasks.any { it.status == TaskStatus.Pending }
+    val isBlockingLive = blockingTasks.any { it.isOpen }
 
     val scope = rememberCoroutineScope()
 
@@ -181,10 +185,48 @@ fun TaskDetailBottomSheet(
     val hiddenInternalTags =
         if (showInternalTags) emptyList() else tags.filter { INTERNAL_TAGS.contains(it.uppercase()) }
 
+    val knownIteration = baseline.status == TaskStatus.Iterative
+    val iterationBaseline = baseline.iterationBaseline()
+    val hasLegacySeries =
+        task.isRecurrenceTemplate ||
+            task.recurrence?.let {
+                listOf(it.recur, it.rtype, it.parent, it.imask, it.mask, it.last, it.template).any { value -> value != null }
+            } == true
+    val canConvertIteration =
+        onEditIteration != null &&
+            baseline.status == TaskStatus.Pending &&
+            !hasLegacySeries &&
+            baseline.end == null &&
+            iterationBaseline.interval == null &&
+            iterationBaseline.mode == null
+    var convertIteration by rememberSaveable(baseline) { mutableStateOf(false) }
+    var interval by rememberSaveable(baseline) { mutableStateOf(iterationBaseline.interval.orEmpty()) }
+    var iterationMode by rememberSaveable(baseline) { mutableStateOf<IterationMode?>(null) }
+    var showIterationSettings by rememberSaveable(baseline) { mutableStateOf(false) }
+    val iterationDirty =
+        onEditIteration != null &&
+            (convertIteration || knownIteration && (interval != iterationBaseline.interval.orEmpty() || iterationMode != null))
+    val hasIterationAnchor =
+        listOf("due" to due, "scheduled" to scheduled, "wait" to wait).any { (field, date) ->
+            date != null || (field !in explicitDateClears && baseline.nativeDates[field] != null)
+        }
+    val iterationValidation =
+        if (iterationDirty) {
+            iterationError(interval, iterationMode != null || !iterationBaseline.mode.isNullOrBlank(), hasIterationAnchor)
+        } else {
+            null
+        }
+
     val saveThen: (() -> Unit) -> Unit = { afterSave ->
-        if (!saving && newRecurrence?.creationError(due) == null) {
+        if (!saving && newRecurrence?.creationError(due) == null && iterationValidation == null) {
             saving = true
             val draftRecurrence = newRecurrence
+            val iterationEdit =
+                if (iterationDirty) {
+                    IterationEdit.Set(interval.takeIf { convertIteration || it != iterationBaseline.interval.orEmpty() }, iterationMode)
+                } else {
+                    null
+                }
             scope.launch {
                 try {
                     val draft =
@@ -206,16 +248,18 @@ fun TaskDetailBottomSheet(
                     // their possibly old local snapshot with an unrelated content edit.
                     val patch = draft.toEditPatch(baseline, autoWaiting, explicitDateClears)
                     val result =
-                        if (draftRecurrence == null) {
-                            onSave(patch)
-                        } else {
-                            seriesActions?.convert?.invoke(patch, draftRecurrence)
-                                ?: TaskEditResult.Failure("Recurring task conversion is unavailable")
+                        when {
+                            iterationEdit != null && onEditIteration != null ->
+                                onEditIteration(patch.checkIterationDates(baseline), iterationBaseline, iterationEdit)
+                            draftRecurrence == null -> onSave(patch)
+                            else ->
+                                seriesActions?.convert?.invoke(patch, draftRecurrence)
+                                    ?: TaskEditResult.Failure("Recurring task conversion is unavailable")
                         }
                     when (result) {
                         TaskEditResult.Success -> {
                             refreshAfterSave = true
-                            if (draftRecurrence == null) afterSave() else onDismiss()
+                            if (draftRecurrence == null && iterationEdit == null) afterSave() else onDismiss()
                         }
                         is TaskEditResult.Failure -> saveError = result.message
                     }
@@ -250,11 +294,12 @@ fun TaskDetailBottomSheet(
             start != baseline.start ||
             priority != baseline.priority ||
             newRecurrence != null ||
+            iterationDirty ||
             dateModes != baseline.dateModes ||
             explicitDateClears.isNotEmpty()
     val requestClose: () -> Unit = {
         if (!saving && !seriesSaving) {
-            if ((task.recurrence != null || newRecurrence != null) &&
+            if ((hasLegacySeries || newRecurrence != null || iterationDirty) &&
                 (taskDirty || seriesDirty)
             ) {
                 confirmDiscard = true
@@ -407,7 +452,7 @@ fun TaskDetailBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HeaderTitle(Modifier.weight(1f))
-                    if (task.status == TaskStatus.Pending && task.isActionableStatus) StartButton()
+                    if (task.isOpen && task.isActionableStatus) StartButton()
                 }
 
                 TextField(
@@ -469,12 +514,49 @@ fun TaskDetailBottomSheet(
                         onPriorityChange = { if (!saving) priority = it },
                         onDateClick = { if (!saving && !task.isRecurrenceTemplate) activePicker = it },
                         trailingControl = {
-                            if (task.recurrence == null) {
-                                RecurrenceFields(
-                                    newRecurrence, due, { newRecurrence = it }, newRecurrence?.creationError(due),
-                                    enabled = !saving && task.status == TaskStatus.Pending && seriesActions?.convert != null,
+                            if (knownIteration) {
+                                RepeatControl(
+                                    interval = null,
+                                    onClick = { showIterationSettings = true },
+                                    enabled = !saving,
+                                    iterative = true,
                                 )
-                            } else {
+                            } else if (task.recurrence == null || canConvertIteration) {
+                                RecurrenceFields(
+                                    newRecurrence, due,
+                                    onRuleChange = {
+                                        newRecurrence = it
+                                        convertIteration = false
+                                        interval = ""
+                                        iterationMode = null
+                                    },
+                                    enabled =
+                                        !saving &&
+                                            (
+                                                canConvertIteration ||
+                                                    (
+                                                        task.status == TaskStatus.Pending &&
+                                                            task.recurrence == null &&
+                                                            seriesActions?.convert != null
+                                                    )
+                                            ),
+                                    allowRecurring = task.recurrence == null && seriesActions?.convert != null,
+                                    firstDayOfWeek = firstDayOfWeek,
+                                    iterationInterval = interval,
+                                    iterationMode = iterationMode,
+                                    onIterationChange =
+                                        if (canConvertIteration) {
+                                            { newInterval, newMode ->
+                                                newRecurrence = null
+                                                convertIteration = true
+                                                interval = newInterval
+                                                iterationMode = newMode
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                )
+                            } else if (hasLegacySeries) {
                                 RepeatControl(
                                     latestTask.recurrence?.recur ?: parentSeries?.recurrence?.recur,
                                     onClick = { showSeries = true },
@@ -483,6 +565,9 @@ fun TaskDetailBottomSheet(
                             }
                         },
                     )
+                }
+                if (iterationValidation != null) {
+                    Text(iterationValidation, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 }
                 newRecurrence?.creationError(due)?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
@@ -493,7 +578,7 @@ fun TaskDetailBottomSheet(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                if (task.recurrence != null) {
+                if (hasLegacySeries) {
                     when {
                         parentSeries == null && !task.isRecurrenceTemplate ->
                             Text(
@@ -745,15 +830,53 @@ fun TaskDetailBottomSheet(
                         }
                     }
                 }
-                if ((task.recurrence != null || newRecurrence != null) && taskDirty) {
+                if ((hasLegacySeries || newRecurrence != null || iterationDirty || knownIteration) && taskDirty) {
                     Button(
                         onClick = { saveThen {} },
                         enabled =
-                            !saving && description.isNotBlank() && newRecurrence?.creationError(due) == null,
+                            !saving && description.isNotBlank() && newRecurrence?.creationError(due) == null && iterationValidation == null,
                     ) { Text("Save task") }
                 }
             }
         }
+    }
+
+    if (showIterationSettings && !saving && knownIteration) {
+        IterationSettingsSheet(
+            interval, iterationMode, iterationBaseline.mode,
+            onDismiss = { showIterationSettings = false },
+            onApply =
+                onEditIteration?.let {
+                    { newInterval, newMode ->
+                        interval = newInterval
+                        iterationMode = newMode
+                        showIterationSettings = false
+                    }
+                },
+            hasUnsavedTaskChanges = taskDirty,
+            onStop =
+                onEditIteration?.let { edit ->
+                    {
+                        showIterationSettings = false
+                        saving = true
+                        val check = baseline.toEditPatch(baseline).checkIterationDates(baseline)
+                        scope.launch {
+                            try {
+                                when (val result = edit(check, iterationBaseline, IterationEdit.Stop)) {
+                                    TaskEditResult.Success -> onDismiss()
+                                    is TaskEditResult.Failure -> saveError = result.message
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                saveError = "Could not stop repeating: ${e.message}"
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
+                },
+        )
     }
 
     if (confirmDiscard && !saving && !seriesSaving) {

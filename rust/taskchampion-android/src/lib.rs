@@ -1,12 +1,14 @@
 mod date_display;
 #[cfg(test)]
 mod date_display_tests;
+mod iteration;
 mod recurrence;
 mod review;
 #[cfg(test)]
 mod review_tests;
 use chrono::{DateTime, Utc};
 pub use date_display::{DateDisplayMode, DateDisplayModes, DateDisplayModesPatch, DateModeEdit};
+pub use iteration::{IterationBaseline, IterationEdit, IterationMode, IterationRule};
 pub use recurrence::{RecurrenceData, RecurrenceDiagnostic, RecurrenceRule, RecurrenceRulePatch};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
@@ -52,11 +54,13 @@ pub enum TaskStatus {
     Deleted,
     Recurring,
     Unknown { value: String },
+    Iterative,
 }
 
 impl From<taskchampion::Status> for TaskStatus {
     fn from(status: taskchampion::Status) -> Self {
         match status {
+            taskchampion::Status::Iterative => TaskStatus::Iterative,
             taskchampion::Status::Pending => TaskStatus::Pending,
             taskchampion::Status::Completed => TaskStatus::Completed,
             taskchampion::Status::Deleted => TaskStatus::Deleted,
@@ -69,6 +73,7 @@ impl From<taskchampion::Status> for TaskStatus {
 impl From<TaskStatus> for taskchampion::Status {
     fn from(status: TaskStatus) -> Self {
         match status {
+            TaskStatus::Iterative => taskchampion::Status::Iterative,
             TaskStatus::Pending => taskchampion::Status::Pending,
             TaskStatus::Completed => taskchampion::Status::Completed,
             TaskStatus::Deleted => taskchampion::Status::Deleted,
@@ -246,12 +251,22 @@ impl ReplicaWrapper {
     }
 
     pub fn add_task(&self, props: TaskAddProps) -> Result<TaskData> {
+        self.add_task_with_iteration(props, None)
+    }
+
+    fn add_task_with_iteration(
+        &self,
+        props: TaskAddProps,
+        rule: Option<IterationRule>,
+    ) -> Result<TaskData> {
         let mut replica = self.inner.lock().unwrap();
         let mut ops = Operations::new();
         let uuid = Uuid::new_v4();
         let mut task = self.rt.block_on(replica.create_task(uuid, &mut ops))?;
         task.set_description(props.description, &mut ops)?;
-        task.set_status(taskchampion::Status::Pending, &mut ops)?;
+        if rule.is_none() {
+            task.set_status(taskchampion::Status::Pending, &mut ops)?;
+        }
         task.set_entry(Some(chrono::Utc::now()), &mut ops)?;
 
         task.set_value(String::from("project"), props.project, &mut ops)?;
@@ -275,6 +290,9 @@ impl ReplicaWrapper {
         task.set_timestamp("start", parse_rfc3339(props.start)?, &mut ops)?;
 
         date_display::initialize(&mut task, props.date_modes, &mut ops)?;
+        if let Some(rule) = rule {
+            iteration::initialize(&mut task, rule, &mut ops)?;
+        }
 
         self.rt.block_on(replica.commit_operations(ops))?;
         let is_blocked = task.is_blocked();
@@ -521,9 +539,13 @@ impl ReplicaWrapper {
         stop_active: bool,
         stop_annotation: Option<String>,
     ) -> Result<()> {
-        if matches!(status, TaskStatus::Recurring | TaskStatus::Unknown { .. }) {
+        if matches!(
+            status,
+            TaskStatus::Recurring | TaskStatus::Iterative | TaskStatus::Unknown { .. }
+        ) {
             return Err(TaskError::Internal(
-                "Ordinary transitions cannot create a recurring or unknown status".into(),
+                "Ordinary transitions require a pending, completed, or deleted target status"
+                    .into(),
             ));
         }
         let mut replica = self.inner.lock().unwrap();
@@ -539,16 +561,48 @@ impl ReplicaWrapper {
                 "Series templates and unknown statuses cannot use ordinary task actions".into(),
             ));
         }
-        let mut ops = Operations::new();
-        if TaskStatus::from(task.get_status()) != status {
-            task.set_status(status.into(), &mut ops)?;
+        let current = task.get_status();
+        let completes_iteration =
+            current == taskchampion::Status::Iterative && status == TaskStatus::Completed;
+        let restores_iteration = current == taskchampion::Status::Deleted
+            && status == TaskStatus::Pending
+            && task.get_value("iter").is_some()
+            && task.get_value("iter_type").is_some();
+        if completes_iteration {
+            iteration::validate_timestamps(task, &["due", "scheduled", "wait", "until"])?;
         }
-        if stop_active && task.get_value("start").is_some() {
+        let keep_iteration =
+            current == taskchampion::Status::Iterative && status == TaskStatus::Pending;
+        let stops_timer = stop_active && task.get_value("start").is_some();
+        if keep_iteration && !stops_timer {
+            return Ok(());
+        }
+        let mut ops = Operations::new();
+        if stops_timer {
             let was_started = recurrence::timestamp(task, "start").is_some();
             task.set_timestamp("start", None, &mut ops)?;
             if let Some(description) = stop_annotation.filter(|_| was_started) {
                 append_annotation(task, description, &mut ops)?;
             }
+        }
+        if !keep_iteration && TaskStatus::from(current.clone()) != status {
+            if restores_iteration {
+                // A deleted iteration retains its rule and can be restored.
+                iteration::validate_timestamps(task, &["due", "scheduled", "wait", "entry"])?;
+                task.set_status(taskchampion::Status::Iterative, &mut ops)?;
+                task.set_timestamp("end", None, &mut ops)?;
+            } else {
+                task.set_status(status.into(), &mut ops)?;
+            }
+        }
+        // A merged or reopened source can be open even after its successor
+        // synced. Keep TaskChampion's staged create from modifying that task.
+        if completes_iteration
+            && ops.iter().any(|op| matches!(op, taskchampion::Operation::Create { uuid } if tasks.contains_key(uuid)))
+        {
+            return Err(TaskError::Internal(
+                "This iteration already has a successor. Sync or use the newer occurrence".into(),
+            ));
         }
         recurrence::append_repairs(&tasks, Utc::now(), &mut ops)?;
         if !ops.is_empty() {
@@ -577,15 +631,13 @@ impl ReplicaWrapper {
         let mut ops = Operations::new();
         let was_started = recurrence::timestamp(task, "start").is_some();
         apply_edit_patch(task, patch, false, &mut ops)?;
-        let is_started = recurrence::timestamp(task, "start").is_some();
-        let annotation = match (was_started, is_started) {
-            (false, true) => start_annotation,
-            (true, false) => stop_annotation,
-            _ => None,
-        };
-        if let Some(description) = annotation {
-            append_annotation(task, description, &mut ops)?;
-        }
+        append_start_stop_annotation(
+            task,
+            was_started,
+            start_annotation,
+            stop_annotation,
+            &mut ops,
+        )?;
         // A content-only no-op must not create repair or modified operations.
         if !ops.is_empty() {
             recurrence::append_repairs(&tasks, Utc::now(), &mut ops)?;
@@ -691,6 +743,25 @@ impl ReplicaWrapper {
         })?;
         Ok(())
     }
+}
+
+fn append_start_stop_annotation(
+    task: &mut Task,
+    was_started: bool,
+    start_annotation: Option<String>,
+    stop_annotation: Option<String>,
+    ops: &mut Operations,
+) -> Result<()> {
+    let is_started = recurrence::timestamp(task, "start").is_some();
+    let annotation = match (was_started, is_started) {
+        (false, true) => start_annotation,
+        (true, false) => stop_annotation,
+        _ => None,
+    };
+    if let Some(description) = annotation {
+        append_annotation(task, description, ops)?;
+    }
+    Ok(())
 }
 
 fn append_annotation(
@@ -820,8 +891,21 @@ fn apply_edit_patch(
             fields: conflicts,
         });
     }
+    let schedule_changed = scalar_changes
+        .iter()
+        .any(|(key, _)| matches!(*key, "due" | "scheduled" | "wait"));
     for (key, value) in scalar_changes {
         task.set_value(key, value, ops)?;
+    }
+    if schedule_changed
+        && task.get_status() == taskchampion::Status::Iterative
+        && ["due", "scheduled", "wait"]
+            .iter()
+            .all(|field| recurrence::timestamp(task, field).is_none())
+    {
+        return Err(TaskError::Internal(
+            "An iterative task needs a due, scheduled, or wait date".into(),
+        ));
     }
     for (key, value) in mode_changes {
         task.set_value(key, value, ops)?;

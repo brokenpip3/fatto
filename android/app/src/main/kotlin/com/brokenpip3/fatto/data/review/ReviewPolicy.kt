@@ -3,7 +3,6 @@ package com.brokenpip3.fatto.data.review
 import com.brokenpip3.fatto.data.TaskDateTime
 import com.brokenpip3.fatto.data.model.Task
 import com.brokenpip3.fatto.data.model.dateValue
-import uniffi.taskchampion_android.TaskStatus
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -28,7 +27,7 @@ object ReviewPolicy {
             }
         }
 
-    fun isPending(task: Task): Boolean = task.status == TaskStatus.Pending && !task.isRecurrenceTemplate
+    fun isPending(task: Task): Boolean = task.isOpen && !task.isRecurrenceTemplate
 
     fun select(
         tasks: List<Task>,

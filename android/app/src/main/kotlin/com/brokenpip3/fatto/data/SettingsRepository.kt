@@ -191,6 +191,10 @@ interface SettingsRepository {
 
     fun setDefaultProject(project: String?)
 
+    val iterationWritingEnabled: StateFlow<Boolean>
+
+    fun setIterationWritingEnabled(enabled: Boolean)
+
     fun getJournalTimeEnabled(): Boolean
 
     fun setJournalTimeEnabled(enabled: Boolean)
@@ -287,6 +291,15 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
             Log.e("SettingsRepository", "Failed to initialize EncryptedSharedPreferences", e)
             null
         }
+
+    private val _iterationWritingEnabled =
+        MutableStateFlow(sharedPreferences?.getBoolean("iteration_writing_enabled", false) ?: false)
+    override val iterationWritingEnabled: StateFlow<Boolean> = _iterationWritingEnabled.asStateFlow()
+
+    override fun setIterationWritingEnabled(enabled: Boolean) {
+        sharedPreferences?.edit()?.putBoolean("iteration_writing_enabled", enabled)?.apply()
+        _iterationWritingEnabled.value = enabled
+    }
 
     private val _manualSyncIntervalSeconds =
         MutableStateFlow(

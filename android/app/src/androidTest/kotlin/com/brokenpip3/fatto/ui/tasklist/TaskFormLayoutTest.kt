@@ -169,7 +169,7 @@ class TaskFormLayoutTest {
                 AddTaskDialog(
                     availableProjects = emptyList(),
                     availableTags = emptyList(),
-                    initialDescription = "Review layout with large text",
+                    initial = InitialTaskFields(description = "Review layout with large text"),
                     onDismiss = {},
                     onConfirm = { _, _, _ -> },
                 )

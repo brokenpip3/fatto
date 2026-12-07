@@ -1,7 +1,6 @@
 package com.brokenpip3.fatto.ui.tasklist
 
 import com.brokenpip3.fatto.data.model.Task
-import uniffi.taskchampion_android.TaskStatus
 
 private const val GENERIC_COMPLETION_CONFIRMATION =
     "Are you sure you want to mark this task as completed?"
@@ -11,7 +10,7 @@ fun unresolvedDependencyUuids(
     tasks: List<Task>,
 ): List<String> =
     task.dependencies.filter { dependencyUuid ->
-        tasks.any { it.uuid == dependencyUuid && it.status == TaskStatus.Pending }
+        tasks.any { it.uuid == dependencyUuid && it.isOpen }
     }.distinct()
 
 fun completionConfirmationMessage(

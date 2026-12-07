@@ -1,6 +1,6 @@
 [package]
 name = "taskchampion-android"
-version = "0.6.2"
+version = "0.7.0"
 edition = "2021"
 
 [lib]
@@ -15,11 +15,11 @@ required-features = ["bindgen"]
 bindgen = ["uniffi/cli"]
 
 [dependencies]
-taskchampion = { version = "3.1.0", features = ["sync", "storage", "bundled"] }
+taskchampion = { version = "3.2.0", features = ["sync", "storage", "bundled", "iterative-tasks"] }
 uniffi = "0.32"
 thiserror = "2"
-# we match taskchampion 3.1.0's rusqlite dependency to avoid link conflict
-rusqlite = { version = "0.39", features = ["bundled"] }
+# we match taskchampion 3.2.0's rusqlite dependency to avoid link conflict
+rusqlite = { version = "0.41", features = ["bundled"] }
 tokio = { version = "1.52.3", features = ["full"] }
 async-trait = "0.1.89"
 chrono = "0.4.44"

@@ -62,16 +62,17 @@ object TaskContextMatcher {
         now: Instant,
     ): Boolean =
         when (SupportedVirtualTags.normalize(tagName)) {
-            "PENDING" -> task.status == TaskStatus.Pending
+            "PENDING" -> task.isOpen
+            "ITERATIVE" -> task.status == TaskStatus.Iterative
             "COMPLETED" -> task.status == TaskStatus.Completed
             "DUE" -> task.due != null
             "WAITING" ->
-                task.status == TaskStatus.Pending &&
+                task.isOpen &&
                     task.wait
                         ?.let { DateTimeUtils.parseToInstant(it)?.isAfter(now) }
                         ?: false
             "ACTIVE" ->
-                task.status == TaskStatus.Pending &&
+                task.isOpen &&
                     (task.start != null || task.tags.any { it.equals("ACTIVE", ignoreCase = true) })
             "BLOCKING" -> task.isBlocking
             "BLOCKED" -> task.isBlocked

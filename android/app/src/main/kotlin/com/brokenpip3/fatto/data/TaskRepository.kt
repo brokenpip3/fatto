@@ -13,6 +13,9 @@ import com.brokenpip3.fatto.widget.WidgetRefreshReceiver
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import uniffi.taskchampion_android.IterationBaseline
+import uniffi.taskchampion_android.IterationEdit
+import uniffi.taskchampion_android.IterationRule
 import uniffi.taskchampion_android.ReplicaWrapper
 import uniffi.taskchampion_android.TaskAddProps
 import uniffi.taskchampion_android.TaskStatus
@@ -167,32 +170,46 @@ class TaskRepository(
             ),
         )
 
-    suspend fun addTask(props: TaskAddProps): Task =
-        mutate { r ->
-            r.addTask(
-                props.copy(
-                    project =
-                        resolveProject(
-                            props.project, settingsRepository.defaultProjectEnabled.value, settingsRepository.defaultProject.value,
-                        ),
+    private fun resolveCreationProject(props: TaskAddProps): TaskAddProps =
+        props.copy(
+            project =
+                resolveProject(
+                    props.project, settingsRepository.defaultProjectEnabled.value, settingsRepository.defaultProject.value,
                 ),
-            ).toModel()
-        }
+        )
+
+    suspend fun addTask(props: TaskAddProps): Task = mutate { it.addTask(resolveCreationProject(props)).toModel() }
 
     suspend fun addRecurringTask(
         props: TaskAddProps,
         rule: com.brokenpip3.fatto.data.model.RecurrenceRule,
+    ): Task = mutate { it.addRecurringTask(resolveCreationProject(props), rule.toNative()).toModel() }
+
+    suspend fun addIterativeTask(
+        props: TaskAddProps,
+        rule: IterationRule,
     ): Task =
-        mutate { r ->
-            val resolved =
-                props.copy(
-                    project =
-                        resolveProject(
-                            props.project, settingsRepository.defaultProjectEnabled.value, settingsRepository.defaultProject.value,
-                        ),
-                )
-            r.addRecurringTask(resolved, rule.toNative()).toModel()
+        mutate {
+            check(settingsRepository.iterationWritingEnabled.value) { "Enable iterative tasks in Settings → Taskrc" }
+            it.addIterativeTask(resolveCreationProject(props), rule).toModel()
         }
+
+    suspend fun editIteration(
+        patch: uniffi.taskchampion_android.TaskEditPatch,
+        baseline: IterationBaseline,
+        edit: IterationEdit,
+    ) = mutate { replica ->
+        check(settingsRepository.iterationWritingEnabled.value) { "Enable iterative tasks in Settings → Taskrc" }
+        if (settingsRepository.getJournalTimeEnabled()) {
+            replica.editIterationWithJournal(
+                patch, baseline, edit,
+                settingsRepository.getJournalStartAnnotation(),
+                settingsRepository.getJournalStopAnnotation(),
+            )
+        } else {
+            replica.editIteration(patch, baseline, edit)
+        }
+    }
 
     suspend fun convertTaskToRecurring(
         patch: uniffi.taskchampion_android.TaskEditPatch,

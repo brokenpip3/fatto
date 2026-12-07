@@ -40,6 +40,50 @@ class RepositoryIntegrityTest {
     }
 
     @Test
+    fun iterationWritingOptInGatesWritesAndKeepsCompletionAvailable() =
+        runBlocking {
+            val previous = settingsRepository.iterationWritingEnabled.value
+            settingsRepository.setIterationWritingEnabled(false)
+            try {
+                repository.init()
+                val props =
+                    TaskAddProps(
+                        "Water plants", null, emptyList(), "2030-01-01T12:00:00Z",
+                        null, null, null, null, emptyList(), calendarDateModes(),
+                    )
+                val rule =
+                    uniffi.taskchampion_android.IterationRule(
+                        "daily", uniffi.taskchampion_android.IterationMode.FIXED,
+                    )
+                assertTrue(runCatching { repository.addIterativeTask(props, rule) }.isFailure)
+                assertTrue(repository.tasks.value.isEmpty())
+
+                settingsRepository.setIterationWritingEnabled(true)
+                val task = repository.addIterativeTask(props, rule)
+                assertEquals(TaskStatus.Iterative, task.status)
+
+                settingsRepository.setIterationWritingEnabled(false)
+                val patch =
+                    task.toEditPatch(task).copy(
+                        due = StringEdit.Check(task.nativeDates["due"]),
+                        scheduled = StringEdit.Check(null),
+                        wait = StringEdit.Check(null),
+                    )
+                val baseline = uniffi.taskchampion_android.IterationBaseline("daily", "fixed")
+                assertTrue(
+                    runCatching {
+                        repository.editIteration(patch, baseline, uniffi.taskchampion_android.IterationEdit.Stop)
+                    }.isFailure,
+                )
+                repository.completeTask(task.uuid, sync = false)
+                assertEquals(1, repository.tasks.value.count { it.status == TaskStatus.Iterative })
+                assertEquals(1, repository.tasks.value.count { it.status == TaskStatus.Completed })
+            } finally {
+                settingsRepository.setIterationWritingEnabled(previous)
+            }
+        }
+
+    @Test
     fun testRepositoryCrud() =
         runBlocking {
             repository.init()

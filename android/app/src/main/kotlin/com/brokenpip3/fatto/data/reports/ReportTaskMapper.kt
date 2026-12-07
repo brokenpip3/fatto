@@ -12,7 +12,7 @@ fun mapReportTasks(tasks: List<Task>): List<ReportTask> =
         if (task.isRecurrenceTemplate) return@mapNotNull null
         val status =
             when (task.status) {
-                TaskStatus.Pending -> ReportStatus.PENDING
+                TaskStatus.Pending, TaskStatus.Iterative -> ReportStatus.PENDING
                 TaskStatus.Completed -> ReportStatus.COMPLETED
                 TaskStatus.Deleted -> ReportStatus.DELETED
                 else -> return@mapNotNull null

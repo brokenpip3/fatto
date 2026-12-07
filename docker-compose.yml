@@ -35,15 +35,22 @@ services:
       - "LISTEN=0.0.0.0:8080"
 
   taskwarrior-client:
-    image: alpine:latest
+    image: alpine:3.24
     depends_on:
       - tss
     environment:
       - CLIENT_ID=5c7c7ac1-7dea-43dc-be88-156128be2a96
       - SYNC_SECRET=ciao
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/taskwarrior-ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: 60s
     entrypoint: |
       sh -c "
-      apk add --no-cache task3 &&
+      rm -f /tmp/taskwarrior-ready &&
+      apk add --no-cache task3 task3-doc &&
       mkdir -p ~/.task &&
       echo 'sync.server.url=http://tss:8080' > ~/.taskrc &&
       echo \"sync.server.client_id=$$CLIENT_ID\" >> ~/.taskrc &&
@@ -70,6 +77,42 @@ services:
       task add project:chores.work tags:recurrence due:today recur:weekdays until:today+14days 'Stand-up notes for my boss' &&
       task rc.recurrence:on rc.recurrence.limit:3 next &&
       task sync &&
+      touch /tmp/taskwarrior-ready &&
       echo 'Client seeded. Ready to sync.' &&
       exec tail -f /dev/null
       "
+
+  taskwarrior-36:
+    build:
+      dockerfile_inline: |
+        FROM alpine:edge
+        RUN apk add --no-cache task3=3.6.0-r0 task3-doc=3.6.0-r0 \
+            && task --version | grep -Fx 3.6.0 \
+            && task rc:/dev/null diagnostics >/dev/null
+    depends_on:
+      - tss
+    environment:
+      - CLIENT_ID=5c7c7ac1-7dea-43dc-be88-156128be2a96
+      - SYNC_SECRET=ciao
+    entrypoint:
+      - sh
+      - -ec
+      - |
+        mkdir -p /root/.task
+        cat > /root/.taskrc <<TASKRC
+        sync.server.url=http://tss:8080
+        sync.server.client_id=$$CLIENT_ID
+        sync.encryption_secret=$$SYNC_SECRET
+        recurrence=off
+        TASKRC
+        attempts=0
+        until task sync; do
+          attempts=$$((attempts + 1))
+          if [ "$$attempts" -ge 10 ]; then
+            echo 'Taskwarrior 3.6 could not sync after 10 attempts.' >&2
+            exit 1
+          fi
+          sleep 2
+        done
+        echo 'Client seeded. Ready to sync.' &&
+        exec tail -f /dev/null

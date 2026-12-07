@@ -1,15 +1,5 @@
 ![header](./header.webp)
 
-<details>
-<summary><b>Disclaimer</b></summary>
-
-About 80% of this project was vibecoded. I never wrote anything in klotin in my life and I have a very basic understanding of Rust.
-
-I just wanted a TaskWarrior client for Android, it started as a weekend experiment and accidentally grew into a functional application. I'm releasing it into the wild because the community has been seeking of an opens source syncing TaskWarrior 3.x client for Android for far too long.
-
-It works nice for me and I hope it'll work for you too (but it could be buggy and ruin your tasks, so backup your data before using it - but I said it could, not that it will for sure :D ).
-</details>
-
 ## What is this?
 
 Fatto (italian for "*done*") is a handy TaskWarrior client for Android. It syncs with any standard `taskchampion-sync-server`, filters your tasks, manages your projects, and respects your privacy.
@@ -22,10 +12,8 @@ Fatto (italian for "*done*") is a handy TaskWarrior client for Android. It syncs
 - **tags**: auto-resizing tag list with pending task counts
 - **calendar**: date/time pickers and one-way export of scheduled tasks to android calendars
 - **notifications**: daily summaries of due/scheduled tasks
-- **recurrence**: create, edit, replace and stop recurring series;
+- **recurrence and iterative**: create, edit, replace and stop recurring/iterative series;
 - **auto-suggestions**: smart suggestions for projects and tags during task creation
-
-see [roadmap](./ROADMAP.md) for the plan for future features and improvements.
 
 For more info, see the [docs](./docs/).
 

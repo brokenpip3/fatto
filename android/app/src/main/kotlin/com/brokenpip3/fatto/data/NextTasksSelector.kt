@@ -1,7 +1,6 @@
 package com.brokenpip3.fatto.data
 
 import com.brokenpip3.fatto.data.model.Task
-import uniffi.taskchampion_android.TaskStatus
 import java.time.Instant
 
 /**
@@ -18,7 +17,7 @@ object NextTasksSelector {
         limit: Int,
     ): List<Task> =
         tasks
-            .filter { it.status == TaskStatus.Pending && it.isActionableStatus }
+            .filter { it.isOpen && it.isActionableStatus }
             .filterNot { isInFuture(it.wait) }
             .mapNotNull { task -> DateTimeUtils.parseToInstant(task.due)?.let { task to it } }
             .sortedBy { (_, due) -> due }

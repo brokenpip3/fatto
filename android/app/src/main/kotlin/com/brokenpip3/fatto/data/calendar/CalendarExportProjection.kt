@@ -4,7 +4,6 @@ import com.brokenpip3.fatto.data.TaskDateTime
 import com.brokenpip3.fatto.data.model.INTERNAL_TAGS
 import com.brokenpip3.fatto.data.model.Task
 import com.brokenpip3.fatto.data.model.dateValue
-import uniffi.taskchampion_android.TaskStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -27,7 +26,7 @@ object CalendarExportProjection {
         now: Instant,
         zone: ZoneId,
     ): Projection {
-        if (task.status != TaskStatus.Pending || task.isRecurrenceTemplate) return Projection(emptyList(), null)
+        if (!task.isOpen || task.isRecurrenceTemplate) return Projection(emptyList(), null)
         val selection = TaskDateTime.decode(task.dateValue("scheduled"), zone) ?: return Projection(emptyList(), null)
         if (config.respectWait && (task.wait != null || task.nativeDates["wait"] != null)) {
             val wait =

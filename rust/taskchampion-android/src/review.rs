@@ -1,7 +1,11 @@
 use super::*;
 
 fn ensure_reviewable(task: &Task) -> Result<()> {
-    if task.get_status() != taskchampion::Status::Pending || recurrence::is_template(task) {
+    if !matches!(
+        task.get_status(),
+        taskchampion::Status::Pending | taskchampion::Status::Iterative
+    ) || recurrence::is_template(task)
+    {
         return Err(TaskError::Internal(
             "Only pending tasks can be reviewed".into(),
         ));

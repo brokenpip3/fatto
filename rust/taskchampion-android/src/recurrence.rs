@@ -34,10 +34,17 @@ pub fn timestamp(task: &Task, key: &str) -> Option<DateTime<Utc>> {
 }
 
 pub fn read_recurrence(task: &Task) -> Option<RecurrenceData> {
+    let status = task.get_status();
+    if status == Status::Iterative {
+        return None;
+    }
     let raw = |key| task.get_value(key).map(str::to_owned);
-    if task.get_status() != Status::Recurring
+    let standalone_until =
+        task.get_value("iter_count").is_none() && task.get_value("until").is_some();
+    if status != Status::Recurring
+        && !standalone_until
         && [
-            "recur", "rtype", "parent", "imask", "mask", "until", "last", "template",
+            "recur", "rtype", "parent", "imask", "mask", "last", "template",
         ]
         .iter()
         .all(|key| task.get_value(*key).is_none())

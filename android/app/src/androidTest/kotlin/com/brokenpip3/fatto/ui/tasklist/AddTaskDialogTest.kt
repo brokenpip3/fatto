@@ -59,7 +59,7 @@ class AddTaskDialogTest {
             AddTaskDialog(
                 availableProjects = listOf("Work", "Home"),
                 availableTags = emptyList(),
-                initialProject = initialProject,
+                initial = InitialTaskFields(project = initialProject),
                 onDismiss = {},
                 onConfirm = { _, _, _ -> },
             )
@@ -78,7 +78,7 @@ class AddTaskDialogTest {
             AddTaskDialog(
                 availableProjects = emptyList(),
                 availableTags = listOf("urgent", "work", "home"),
-                initialTags = initialTags,
+                initial = InitialTaskFields(tags = initialTags),
                 onDismiss = {},
                 onConfirm = { _, _, _ -> },
             )
@@ -161,7 +161,7 @@ class AddTaskDialogTest {
             AddTaskDialog(
                 availableProjects = listOf("Legacy", "Work.Client"),
                 availableTags = emptyList(),
-                initialProject = "Legacy",
+                initial = InitialTaskFields(project = "Legacy"),
                 onDismiss = {},
                 onConfirm = { props, _, _ ->
                     val project = props.project

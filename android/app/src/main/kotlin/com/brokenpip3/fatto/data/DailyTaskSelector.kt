@@ -2,7 +2,6 @@ package com.brokenpip3.fatto.data
 
 import com.brokenpip3.fatto.data.model.Task
 import com.brokenpip3.fatto.data.model.dateValue
-import uniffi.taskchampion_android.TaskStatus
 import java.time.Instant
 import java.time.ZoneId
 
@@ -17,7 +16,7 @@ object DailyTaskSelector {
         zone: ZoneId,
     ): List<Task> =
         tasks.filter { task ->
-            task.status == TaskStatus.Pending &&
+            task.isOpen &&
                 task.isActionableStatus &&
                 (
                     (includeDue && TaskDateTime.isToday(task.dateValue("due"), now, zone)) ||

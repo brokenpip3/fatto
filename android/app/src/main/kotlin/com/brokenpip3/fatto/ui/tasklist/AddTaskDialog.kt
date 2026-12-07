@@ -54,29 +54,48 @@ import com.brokenpip3.fatto.ui.theme.FattoMetrics
 import com.brokenpip3.fatto.ui.theme.FattoSpacing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import uniffi.taskchampion_android.IterationMode
+import uniffi.taskchampion_android.IterationRule
 import uniffi.taskchampion_android.TaskAddProps
 import java.util.Calendar
+
+data class InitialTaskFields(
+    val project: String? = null,
+    val tags: List<String> = emptyList(),
+    val description: String = "",
+)
+
+private fun matchingSuggestions(
+    query: String,
+    choices: List<String>,
+    excluded: List<String> = emptyList(),
+): List<String> {
+    if (query.isBlank()) return emptyList()
+    return choices.filter { it.contains(query, ignoreCase = true) && it != query && it !in excluded }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddTaskDialog(
     availableProjects: List<String>,
     availableTags: List<String>,
-    initialProject: String? = null,
-    initialTags: List<String> = emptyList(),
-    initialDescription: String = "",
+    initial: InitialTaskFields = InitialTaskFields(),
     onDismiss: () -> Unit,
     onConfirm: (TaskAddProps, Boolean, Set<String>) -> Unit,
     firstDayOfWeek: Int = Calendar.MONDAY,
     onCreate: (suspend (TaskAddProps, RecurrenceRule?, Boolean, Set<String>) -> TaskEditResult)? = null,
+    onCreateIterative: (suspend (TaskAddProps, IterationRule, Boolean, Set<String>) -> TaskEditResult)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var saving by remember { mutableStateOf(false) }
     var saveError by rememberSaveable { mutableStateOf<String?>(null) }
+    var iterative by rememberSaveable { mutableStateOf(false) }
+    var interval by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf<IterationMode?>(null) }
     var rule by rememberSaveable(saver = TaskEditorSavedState.nullableRuleStateSaver) { mutableStateOf<RecurrenceRule?>(null) }
-    var description by rememberSaveable(initialDescription) { mutableStateOf(initialDescription) }
-    var project by rememberSaveable { mutableStateOf(initialProject ?: "") }
-    var tags by rememberSaveable { mutableStateOf(initialTags) }
+    var description by rememberSaveable(initial.description) { mutableStateOf(initial.description) }
+    var project by rememberSaveable { mutableStateOf(initial.project ?: "") }
+    var tags by rememberSaveable { mutableStateOf(initial.tags) }
     var priority by rememberSaveable { mutableStateOf<String?>(null) }
     var openEditorAfterCreate by rememberSaveable { mutableStateOf(false) }
     var newTag by rememberSaveable { mutableStateOf("") }
@@ -93,24 +112,14 @@ fun AddTaskDialog(
     var showProjectPicker by rememberSaveable { mutableStateOf(false) }
     var showTagPicker by rememberSaveable { mutableStateOf(false) }
 
-    val filteredProjects =
-        remember(project) {
-            if (project.isBlank()) {
-                emptyList()
-            } else {
-                availableProjects.filter { it.contains(project, ignoreCase = true) && it != project }
-            }
-        }
+    val filteredProjects = remember(project, availableProjects) { matchingSuggestions(project, availableProjects) }
+    val filteredTags = remember(newTag, availableTags, tags) { matchingSuggestions(newTag, availableTags, tags) }
 
-    val filteredTags =
-        remember(newTag) {
-            if (newTag.isBlank()) {
-                emptyList()
-            } else {
-                availableTags.filter {
-                    it.contains(newTag, ignoreCase = true) && it != newTag && !tags.contains(it)
-                }
-            }
+    val iterationValidation =
+        if (iterative) {
+            iterationError(interval, mode != null, listOf(dueDate, scheduledDate, waitDate).any { it != null })
+        } else {
+            null
         }
 
     val resetAndDismiss = {
@@ -203,9 +212,33 @@ fun AddTaskDialog(
                         onPriorityChange = { priority = it },
                         onDateClick = { activePicker = it },
                         trailingControl = {
-                            RecurrenceFields(rule, dueDate, { rule = it }, rule?.creationError(dueDate), enabled = !saving)
+                            RecurrenceFields(
+                                rule, dueDate,
+                                onRuleChange = {
+                                    rule = it
+                                    iterative = false
+                                    interval = ""
+                                    mode = null
+                                },
+                                enabled = !saving,
+                                firstDayOfWeek = firstDayOfWeek,
+                                iterationInterval = interval,
+                                iterationMode = mode,
+                                onIterationChange =
+                                    onCreateIterative?.let {
+                                        { newInterval, newMode ->
+                                            rule = null
+                                            iterative = true
+                                            interval = newInterval
+                                            mode = newMode
+                                        }
+                                    },
+                            )
                         },
                     )
+                    if (iterationValidation != null) {
+                        Text(iterationValidation, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                    }
                     RecurrenceValidationMessage(rule, dueDate)
                     if (tags.isNotEmpty()) {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -289,24 +322,33 @@ fun AddTaskDialog(
         },
         confirmButton = {
             Button(
-                enabled = !saving && description.isNotBlank() && (rule == null || rule?.creationError(dueDate) == null),
+                enabled =
+                    !saving &&
+                        description.isNotBlank() &&
+                        (!iterative || onCreateIterative != null) &&
+                        rule?.creationError(dueDate) == null &&
+                        iterationValidation == null,
                 onClick = {
-                    if (onCreate != null) {
+                    val props =
+                        TaskAddProps(
+                            description, project.trim().ifEmpty { null }, tags, dueDate, waitDate, scheduledDate,
+                            null, priority, emptyList(), dateModes,
+                        )
+                    if (onCreate != null || iterative) {
                         saving = true
-                        val props =
-                            TaskAddProps(
-                                description,
-                                project.trim().takeIf {
-                                    it.isNotEmpty()
-                                },
-                                tags, dueDate, waitDate, scheduledDate, null, priority, emptyList(),
-                                dateModes = dateModes,
-                            )
                         val capturedRule = rule
+                        val iteration = if (iterative) IterationRule(interval.trim(), requireNotNull(mode)) else null
+                        val capturedClears = explicitDateClears
                         val capturedOpenEditor = openEditorAfterCreate
                         scope.launch {
                             try {
-                                when (val result = onCreate(props, capturedRule, capturedOpenEditor, explicitDateClears)) {
+                                val result =
+                                    if (iteration != null) {
+                                        requireNotNull(onCreateIterative)(props, iteration, capturedOpenEditor, capturedClears)
+                                    } else {
+                                        requireNotNull(onCreate)(props, capturedRule, capturedOpenEditor, capturedClears)
+                                    }
+                                when (result) {
                                     TaskEditResult.Success -> onDismiss()
                                     is TaskEditResult.Failure -> saveError = result.message
                                 }
@@ -322,14 +364,8 @@ fun AddTaskDialog(
                                 saving = false
                             }
                         }
-                    } else if (description.isNotBlank()) {
-                        onConfirm(
-                            TaskAddProps(
-                                description, project.trim().takeIf { it.isNotEmpty() }, tags, dueDate, waitDate, scheduledDate,
-                                null, priority, emptyList(), dateModes,
-                            ),
-                            openEditorAfterCreate, explicitDateClears,
-                        )
+                    } else {
+                        onConfirm(props, openEditorAfterCreate, explicitDateClears)
                     }
                 },
                 shape = MaterialTheme.shapes.medium,

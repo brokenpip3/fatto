@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import com.brokenpip3.fatto.data.TaskSwipeAction
 import com.brokenpip3.fatto.data.model.Task
 import com.brokenpip3.fatto.ui.theme.FattoSpacing
-import uniffi.taskchampion_android.TaskStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,10 +61,10 @@ internal fun SwipeableTaskRow(
             TaskSwipeAction.NONE -> Unit
             TaskSwipeAction.DELETE -> if (currentTask.isActionableStatus) currentOnDelete()
             TaskSwipeAction.COMPLETE ->
-                if (currentTask.status == TaskStatus.Pending && currentTask.isActionableStatus) currentOnComplete()
+                if (currentTask.isOpen && currentTask.isActionableStatus) currentOnComplete()
             TaskSwipeAction.EDIT -> currentOnEdit()
             TaskSwipeAction.START_STOP ->
-                if (currentTask.status == TaskStatus.Pending && currentTask.isActionableStatus) currentOnStartStop()
+                if (currentTask.isOpen && currentTask.isActionableStatus) currentOnStartStop()
         }
     }
 
