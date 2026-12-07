@@ -32,13 +32,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPENROUTER__KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          OPENROUTER.MAX_TOKENS: "16384"
+          OPENROUTER.MAX_TOKENS: "32768"
           OPENROUTER.REASONING_EFFORT: "low"
           # https://github.com/The-PR-Agent/pr-agent/issues/2930
           LITELLM.DISABLE_AIOHTTP: "true"
           CONFIG.MODEL: "openrouter/z-ai/glm-5.3-flash"
           CONFIG.MODEL_WEAK: "openrouter/z-ai/glm-5.3-flash"
           CONFIG.FALLBACK_MODELS: '[]'
+          CONFIG.MAX_MODEL_TOKENS: "49152"
+          CONFIG.AI_TIMEOUT: "300"
           CONFIG.RESTRICTED_MODE: "true"
           CONFIG.SYSTEM_INSTRUCTIONS: |
             Suggest changes only when you have high confidence that the changed code
