@@ -57,6 +57,7 @@ jobs:
           GITHUB_ACTION_CONFIG.AUTO_REVIEW: "false"
           GITHUB_ACTION_CONFIG.AUTO_DESCRIBE: "false"
           GITHUB_ACTION_CONFIG.AUTO_IMPROVE: "true"
+          PR_CODE_SUGGESTIONS.MAX_NUMBER_OF_CALLS: "8"
           GITHUB_ACTION_CONFIG.PR_ACTIONS: '["opened","reopened","ready_for_review","synchronize"]'
           GITHUB_ACTION_CONFIG.HANDLE_PUSH_TRIGGER: "false"
           PR_DESCRIPTION.GENERATE_AI_TITLE: "false"

@@ -35,15 +35,22 @@ services:
       - "LISTEN=0.0.0.0:8080"
 
   taskwarrior-client:
-    image: alpine:latest
+    image: alpine:3.24
     depends_on:
       - tss
     environment:
       - CLIENT_ID=5c7c7ac1-7dea-43dc-be88-156128be2a96
       - SYNC_SECRET=ciao
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/taskwarrior-ready"]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+      start_period: 60s
     entrypoint: |
       sh -c "
-      apk add --no-cache task3 &&
+      rm -f /tmp/taskwarrior-ready &&
+      apk add --no-cache task3 task3-doc &&
       mkdir -p ~/.task &&
       echo 'sync.server.url=http://tss:8080' > ~/.taskrc &&
       echo \"sync.server.client_id=$$CLIENT_ID\" >> ~/.taskrc &&
@@ -70,6 +77,7 @@ services:
       task add project:chores.work tags:recurrence due:today recur:weekdays until:today+14days 'Stand-up notes for my boss' &&
       task rc.recurrence:on rc.recurrence.limit:3 next &&
       task sync &&
+      touch /tmp/taskwarrior-ready &&
       echo 'Client seeded. Ready to sync.' &&
       exec tail -f /dev/null
       "

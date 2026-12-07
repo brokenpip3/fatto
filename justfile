@@ -128,7 +128,9 @@ test-ci-android: sync-up
     just sync-down
 
 # run rust integration tests in CI
-test-ci-rust: sync-up
+test-ci-rust:
+    docker compose up --wait --wait-timeout 90 taskwarrior-client minio || { docker compose logs --tail=80 taskwarrior-client tss minio; exit 1; }
+    docker compose run --rm --no-deps minio-init
     just test-integration
     just sync-down
 
