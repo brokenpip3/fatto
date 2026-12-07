@@ -116,6 +116,7 @@ fun RecurringTasksSheet(
 private fun statusLabel(status: TaskStatus): String =
     when (status) {
         TaskStatus.Pending -> "Pending"
+        TaskStatus.Iterative -> "Iterative"
         TaskStatus.Completed -> "Completed"
         TaskStatus.Deleted -> "Deleted"
         TaskStatus.Recurring -> "Series"

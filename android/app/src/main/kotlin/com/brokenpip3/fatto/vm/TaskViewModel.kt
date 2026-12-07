@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import uniffi.taskchampion_android.IterationBaseline
+import uniffi.taskchampion_android.IterationEdit
+import uniffi.taskchampion_android.IterationRule
 import uniffi.taskchampion_android.TaskEditPatch
 import uniffi.taskchampion_android.TaskException
 import uniffi.taskchampion_android.TaskStatus
@@ -176,7 +179,7 @@ class TaskViewModel(
                 val matchesActiveState =
                     !filters.showOnlyActive ||
                         (
-                            task.status == TaskStatus.Pending &&
+                            task.isOpen &&
                                 (task.start != null || task.tags.any { it.equals("ACTIVE", ignoreCase = true) })
                         )
                 matchesContext && matchesUuid && matchesQuery && matchesTags && matchesProject && matchesActiveState
@@ -197,7 +200,7 @@ class TaskViewModel(
         ) { tasks, allTasks, hideBlocked, time ->
             val now = time.now
             tasks.filter { task ->
-                if (task.status != TaskStatus.Pending || !task.isActionableStatus) return@filter false
+                if (!task.isOpen || !task.isActionableStatus) return@filter false
                 if (DateTimeUtils.parseToInstant(task.wait)?.isAfter(now) == true) return@filter false
 
                 if (hideBlocked && task.isBlocked) {
@@ -225,7 +228,7 @@ class TaskViewModel(
             val now = time.now
             if (!showWaiting) return@combine emptyList()
             tasks.filter { task ->
-                task.status == TaskStatus.Pending &&
+                task.isOpen &&
                     task.isActionableStatus &&
                     DateTimeUtils.parseToInstant(task.wait)?.isAfter(now) == true
             }
@@ -255,7 +258,7 @@ class TaskViewModel(
 
     val availableTags: StateFlow<Set<String>> =
         combine(repository.tasks, repository.showInternalTags, taskTime) { tasks, showInternal, time ->
-            tasks.filter { it.status == TaskStatus.Pending }
+            tasks.filter { it.isOpen }
                 .flatMap { it.withCurrentWaitingTag(time.now).tags }
                 .filter { tag -> !isSynthetic(tag) && (showInternal || !INTERNAL_TAGS.contains(tag.uppercase())) }
                 .toSet()
@@ -274,7 +277,7 @@ class TaskViewModel(
 
                 allProjectNames.map { fullName ->
                     val relatedTasks = allProjects.filter { it.project == fullName || it.project?.startsWith("$fullName.") == true }
-                    val pendingCount = relatedTasks.count { it.status == TaskStatus.Pending }
+                    val pendingCount = relatedTasks.count { it.isOpen }
                     val completedCount = relatedTasks.count { it.status == TaskStatus.Completed }
 
                     ProjectNode(
@@ -326,7 +329,7 @@ class TaskViewModel(
 
     val tagCounts: StateFlow<Map<String, Int>> =
         combine(repository.tasks, repository.showInternalTags, taskTime) { tasks, showInternal, time ->
-            tasks.filter { it.status == TaskStatus.Pending }
+            tasks.filter { it.isOpen }
                 .flatMap { it.withCurrentWaitingTag(time.now).tags }
                 .filter { tag -> !isSynthetic(tag) && (showInternal || !INTERNAL_TAGS.contains(tag.uppercase())) }
                 .groupingBy { it }
@@ -340,7 +343,7 @@ class TaskViewModel(
             .combine(taskTime) { tasks, time ->
                 val map = mutableMapOf<java.time.LocalDate, MutableList<Task>>()
                 tasks.forEach { task ->
-                    if (task.status != TaskStatus.Pending) return@forEach
+                    if (!task.isOpen) return@forEach
 
                     val dates =
                         listOf("due", "scheduled").mapNotNull { field ->
@@ -547,22 +550,27 @@ class TaskViewModel(
         rule: com.brokenpip3.fatto.data.model.RecurrenceRule?,
         openEditor: Boolean,
         explicitDateClears: Set<String> = emptySet(),
+        iteration: IterationRule? = null,
     ): TaskEditResult =
         checkedSeriesAction(errorPrefix = "Failed to add task") {
             val adjustedWait = if ("wait" in explicitDateClears) props.wait else autoWait(props.wait, props.due, props.scheduled)
             val adjusted = props.withResolvedWait(adjustedWait)
             val created =
-                if (rule ==
-                    null
-                ) {
-                    repository.addTask(adjusted)
-                } else {
-                    repository.addRecurringTask(adjusted.copy(start = null), rule)
+                when {
+                    iteration != null -> repository.addIterativeTask(adjusted, iteration)
+                    rule != null -> repository.addRecurringTask(adjusted.copy(start = null), rule)
+                    else -> repository.addTask(adjusted)
                 }
             // Snackbar consumers may remain suspended while another task is created.
             // Delivery must not hold the checked creation form open after commit.
             viewModelScope.launch { _taskCreatedEvent.emit(TaskCreatedEvent(created, openEditor)) }
         }
+
+    suspend fun editIteration(
+        patch: TaskEditPatch,
+        baseline: IterationBaseline,
+        edit: IterationEdit,
+    ): TaskEditResult = checkedSeriesAction(errorPrefix = "Could not save iteration") { repository.editIteration(patch, baseline, edit) }
 
     suspend fun convertTaskToRecurring(
         patch: TaskEditPatch,
@@ -627,16 +635,8 @@ class TaskViewModel(
         due: String?,
         scheduled: String?,
     ): String? {
-        val shouldApplyAutoWait = repository.autoWaiting.value && wait.isNullOrBlank()
-        val target =
-            if (shouldApplyAutoWait) {
-                listOfNotNull(
-                    DateTimeUtils.parseToInstant(due),
-                    DateTimeUtils.parseToInstant(scheduled),
-                ).minOrNull()
-            } else {
-                null
-            }
+        if (!repository.autoWaiting.value || !wait.isNullOrBlank()) return wait
+        val target = listOfNotNull(DateTimeUtils.parseToInstant(due), DateTimeUtils.parseToInstant(scheduled)).minOrNull()
         val candidate = target?.minus(AUTO_WAIT_LEAD_DAYS, ChronoUnit.DAYS)
         return if (candidate?.isAfter(Instant.now()) == true) candidate.toString() else wait
     }
@@ -648,7 +648,9 @@ class TaskViewModel(
     fun completeTask(uuid: String) {
         viewModelScope.launch {
             try {
+                val wasIterative = repository.tasks.value.any { it.uuid == uuid && it.status == TaskStatus.Iterative }
                 repository.completeTask(uuid)
+                if (wasIterative) _uiEvent.emit("Iterative occurrence completed")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -696,7 +698,7 @@ class TaskViewModel(
     fun toggleTaskActive(task: Task) {
         viewModelScope.launch {
             try {
-                if (task.status != TaskStatus.Pending) return@launch
+                if (!task.isOpen) return@launch
                 val updatedTask =
                     task.copy(
                         start = if (task.start == null) Instant.now().truncatedTo(ChronoUnit.SECONDS).toString() else null,
@@ -754,7 +756,7 @@ class TaskViewModel(
 
 /** Project the transient native WAITING tag from the same clock used by task sections. */
 private fun Task.withCurrentWaitingTag(now: Instant): Task {
-    val waiting = status == TaskStatus.Pending && DateTimeUtils.parseToInstant(wait)?.isAfter(now) == true
+    val waiting = isOpen && DateTimeUtils.parseToInstant(wait)?.isAfter(now) == true
     if (waiting == ("WAITING" in tags)) return this
     return copy(tags = if (waiting) tags + "WAITING" else tags.filterNot { it == "WAITING" })
 }

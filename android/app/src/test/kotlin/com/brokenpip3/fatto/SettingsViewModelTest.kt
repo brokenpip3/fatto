@@ -735,6 +735,12 @@ class SettingsViewModelTest {
         private var _journalStartAnnotation = JournalTimeDefaults.START_ANNOTATION
         private var _journalStopAnnotation = JournalTimeDefaults.STOP_ANNOTATION
 
+        override val iterationWritingEnabled = MutableStateFlow(false)
+
+        override fun setIterationWritingEnabled(enabled: Boolean) {
+            iterationWritingEnabled.value = enabled
+        }
+
         override fun getJournalTimeEnabled(): Boolean = _journalTimeEnabled
 
         override fun setJournalTimeEnabled(enabled: Boolean) {

@@ -372,6 +372,37 @@ class SettingsIntegrationTest {
     }
 
     @Test
+    fun iterationWritingWarningAppearsOnlyWhenEnabling() {
+        val repository = SettingsRepositoryImpl(composeTestRule.activity)
+        val previous = repository.iterationWritingEnabled.value
+        try {
+            composeTestRule.onNodeWithText("Settings").performClick()
+            composeTestRule.onNodeWithTag("SettingsTabTaskrc").performScrollTo().performClick()
+            val toggle = composeTestRule.onNodeWithTag("IterationWritingToggle").performScrollTo()
+            if (previous) toggle.performClick()
+            toggle.assertIsOff()
+            val warning = composeTestRule.onNodeWithText("Taskwarrior 3.5 can report edit errors", substring = true)
+            warning.assertDoesNotExist()
+
+            toggle.performClick()
+            warning.assertIsDisplayed()
+            composeTestRule.onNodeWithText("Cancel").performClick()
+            toggle.assertIsOff()
+            assertFalse(SettingsRepositoryImpl(composeTestRule.activity).iterationWritingEnabled.value)
+
+            toggle.performClick()
+            composeTestRule.onNodeWithText("Enable").performClick()
+            toggle.assertIsOn()
+            assertTrue(SettingsRepositoryImpl(composeTestRule.activity).iterationWritingEnabled.value)
+            toggle.performClick()
+            toggle.assertIsOff()
+            warning.assertDoesNotExist()
+        } finally {
+            repository.setIterationWritingEnabled(previous)
+        }
+    }
+
+    @Test
     fun testTaskrcJournalToggleReflectsImportAndPreservesAnnotationText() {
         val repository = SettingsRepositoryImpl(composeTestRule.activity)
         val oldEnabled = repository.getJournalTimeEnabled()

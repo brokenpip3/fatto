@@ -3,9 +3,9 @@ package com.brokenpip3.fatto.ui.tasklist
 import android.content.res.Configuration
 import android.text.format.DateFormat
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
@@ -22,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -47,11 +47,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.window.DialogProperties
 import com.brokenpip3.fatto.data.DateTimeUtils
 import com.brokenpip3.fatto.data.TaskDateSelection
@@ -141,7 +143,6 @@ fun DateTimePickerDialog(
             null
         }
 
-    val calendarWidth = FattoMetrics.minTouchTarget * 7 + FattoSpacing.medium * 2
     // Material's DatePickerDialog forces a 360dp surface even on smaller windows.
     // Reuse its DatePicker inside an adaptive Material dialog so dates/actions stay reachable.
     BasicAlertDialog(
@@ -155,19 +156,8 @@ fun DateTimePickerDialog(
             shape = MaterialTheme.shapes.extraLarge,
         ) {
             Column {
-                val currentConfig = LocalConfiguration.current
-                val config = Configuration(currentConfig)
-                val targetLocale = if (firstDayOfWeek == Calendar.SUNDAY) Locale.US else Locale.UK
-                config.setLocale(targetLocale)
-
                 Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    CompositionLocalProvider(LocalConfiguration provides config) {
-                        // Preserve Material's seven 48dp day cells on narrow devices. Allow
-                        // panning instead of clipping the first/last day's touch region.
-                        Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                            DatePicker(state = datePickerState, modifier = Modifier.width(calendarWidth))
-                        }
-                    }
+                    TaskDateCalendar(datePickerState, firstDayOfWeek)
                     Row(
                         modifier =
                             Modifier
@@ -241,6 +231,34 @@ fun DateTimePickerDialog(
             },
             error = noticeError,
         )
+    }
+}
+
+/** Measure the seven columns against the actual window width. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TaskDateCalendar(
+    state: DatePickerState,
+    firstDayOfWeek: Int,
+    compactHeader: Boolean = false,
+) {
+    val config =
+        Configuration(LocalConfiguration.current).apply {
+            setLocale(if (firstDayOfWeek == Calendar.SUNDAY) Locale.US else Locale.UK)
+        }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val density = LocalDensity.current
+        val minimumWidth = FattoMetrics.minTouchTarget * 7 + FattoSpacing.medium * 2
+        val scale = (maxWidth / minimumWidth).coerceIn(0.1f, 1f)
+        // Fit Material's seven fixed day cells while preserving the user's text size.
+        val calendarDensity = Density(density.density * scale, density.fontScale / scale)
+        CompositionLocalProvider(LocalConfiguration provides config, LocalDensity provides calendarDensity) {
+            if (compactHeader) {
+                DatePicker(state = state, title = null, headline = null, showModeToggle = false, modifier = Modifier.fillMaxWidth())
+            } else {
+                DatePicker(state = state, modifier = Modifier.fillMaxWidth())
+            }
+        }
     }
 }
 

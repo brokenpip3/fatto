@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -1029,10 +1030,11 @@ fun TaskItem(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (task.isRecurringOccurrence) {
+                            val iterative = task.status == TaskStatus.Iterative
+                            if (iterative || task.isRecurringOccurrence) {
                                 Icon(
-                                    Icons.Default.Repeat,
-                                    contentDescription = "Recurring occurrence",
+                                    imageVector = if (iterative) Icons.Default.Update else Icons.Default.Repeat,
+                                    contentDescription = if (iterative) "Iterative occurrence" else "Recurring occurrence",
                                     modifier = Modifier.size(FattoMetrics.inlineIcon),
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
@@ -1121,7 +1123,7 @@ fun TaskItem(
                         }
                     }
 
-                    if (task.status == TaskStatus.Pending) {
+                    if (task.isOpen) {
                         IconButton(
                             onClick = onComplete,
                             modifier = Modifier.size(FattoMetrics.minTouchTarget).testTag("TaskCompleteAction"),

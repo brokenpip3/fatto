@@ -37,3 +37,13 @@ Any report such as `task next` generates the tasks; `task sync` alone does not. 
 ## Integration tests
 
 The existing `just test-integration` suite includes live Taskwarrior → TSS → Fatto → Taskwarrior round trips for imported `day`, `week`, `month`, and `year` rules. Start the test containers with `just sync-up` first, or use `just test-ci-rust` to manage their lifecycle. Each case uses its own CLI data directory and sync client ID, leaving the seeded tasks untouched. It checks completion, series masks, metadata preservation, and repeated syncs without duplicate tasks.
+
+## Iterative tasks
+
+Taskwarrior 3.6.0 introduced [iterative tasks](https://raw.githubusercontent.com/GothenburgBitFactory/taskwarrior/v3.6.0/doc/man/task-iterative.5.in). Completing the open occurrence creates the next one if the rule has more occurrences. Set an interval, an iteration mode, and at least one of Due, Scheduled, or Wait.
+
+- **Fixed** advances from the current occurrence’s scheduled date.
+- **Fixed+** skips missed occurrences.
+- **Chained** schedules from the time of completion.
+
+Fatto can sync and complete existing iterative tasks by default. To create, convert, edit, or stop one, turn on **Settings → Taskrc → Enable iterative tasks**. Upgrade all Taskwarrior clients in the same sync group to 3.6.0 or newer first. Taskwarrior 3.5.0 can report errors on ordinary edits after receiving an iterative task.

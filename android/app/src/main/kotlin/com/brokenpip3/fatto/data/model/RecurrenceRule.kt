@@ -9,7 +9,10 @@ import java.time.Instant
 data class RecurrenceRule(val interval: String, val until: String? = null) {
     fun toNative() = uniffi.taskchampion_android.RecurrenceRule(interval, until)
 
-    fun creationError(due: String?): String? {
+    fun creationError(
+        due: String?,
+        requireDue: Boolean = true,
+    ): String? {
         val preset = interval in listOf("daily", "weekdays", "weekly", "monthly", "yearly")
         val custom = Regex("([0-9]+)(days|weeks|months|years)").matchEntire(interval)
         val validInterval = preset || custom?.groupValues?.get(1)?.toLongOrNull()?.let { it in 1..Int.MAX_VALUE.toLong() } == true
@@ -17,9 +20,9 @@ data class RecurrenceRule(val interval: String, val until: String? = null) {
         val end = until?.let { runCatching { Instant.parse(it) }.getOrNull() }
         return when {
             !validInterval -> "Choose a repeat interval or a positive number of days, weeks, months or years"
-            dueInstant == null -> "A recurring series requires Due"
+            requireDue && dueInstant == null -> "A recurring series requires Due"
             until != null && end == null -> "Choose a valid Until date"
-            end != null && end < dueInstant -> "Until cannot be earlier than Due"
+            end != null && dueInstant != null && end < dueInstant -> "Until cannot be earlier than Due"
             else -> null
         }
     }

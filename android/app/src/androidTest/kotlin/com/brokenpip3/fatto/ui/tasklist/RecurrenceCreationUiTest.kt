@@ -5,11 +5,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,9 +28,16 @@ import com.brokenpip3.fatto.data.model.RecurrenceRule
 import com.brokenpip3.fatto.data.model.TaskEditResult
 import com.brokenpip3.fatto.ui.theme.NordicTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 @RunWith(AndroidJUnit4::class)
 class RecurrenceCreationUiTest {
@@ -40,7 +51,7 @@ class RecurrenceCreationUiTest {
                     TaskDateAndPriorityControls(
                         priority = null, due = null, scheduled = null, wait = null,
                         onPriorityChange = {}, onDateClick = {},
-                        trailingControl = { RecurrenceFields(null, null, {}, null) },
+                        trailingControl = { RecurrenceFields(null, null, {}) },
                     )
                 }
             }
@@ -56,25 +67,90 @@ class RecurrenceCreationUiTest {
         }
     }
 
-    @Test fun repeatDefaultsToNoneAndRequiresDueBeforeApplyingDaily() {
+    @Test fun narrowRepeatCalendarShowsTheWholeWeekWithoutPanning() {
         compose.setContent {
             NordicTheme {
-                AddTaskDialog(emptyList(), emptyList(), initialDescription = "New series", onDismiss = {}, onConfirm = { _, _, _ ->
-                })
+                Box(Modifier.width(320.dp).testTag("CalendarViewport")) {
+                    RepeatDatePicker("Due", "2026-12-09T00:00:00Z", java.util.Calendar.SUNDAY, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithText("Due").assertIsDisplayed()
+        compose.onNodeWithText("Select date").assertDoesNotExist()
+        val viewport = compose.onNodeWithTag("CalendarViewport").fetchSemanticsNode().layoutInfo.coordinates
+        val left = viewport.positionInWindow().x
+        val right = left + viewport.size.width
+        for (day in 13..19) {
+            val date = LocalDate.of(2026, 12, day)
+            val label = date.format(DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu", Locale.US))
+            val cell = compose.onNodeWithText(label, substring = true).assertIsDisplayed().fetchSemanticsNode().layoutInfo.coordinates
+            val x = cell.positionInWindow().x
+            assertTrue("$label outside 320dp calendar", x >= left && x + cell.size.width <= right)
+        }
+    }
+
+    @Test fun recurringCreationSetsDueAndUntilWithIterativeDisabled() = createRecurringWithDates(iterativeEnabled = false)
+
+    @Test fun recurringCreationSetsDueAndUntilWithIterativeEnabled() = createRecurringWithDates(iterativeEnabled = true)
+
+    private fun createRecurringWithDates(iterativeEnabled: Boolean) {
+        var createdRule: RecurrenceRule? = null
+        var createdDue: String? = null
+        compose.setContent {
+            NordicTheme {
+                AddTaskDialog(
+                    emptyList(), emptyList(), initial = InitialTaskFields(description = "New series"),
+                    onDismiss = {}, onConfirm = { _, _, _ -> },
+                    onCreate = { props, rule, _, _ ->
+                        createdRule = rule
+                        createdDue = props.due
+                        TaskEditResult.Success
+                    },
+                    onCreateIterative =
+                        if (iterativeEnabled) {
+                            { _, _, _, _ -> error("Expected to create a recurring series") }
+                        } else {
+                            null
+                        },
+                )
             }
         }
         compose.onNodeWithTag("RepeatControl").performScrollTo().performClick()
-        compose.onNodeWithText("Repeat: None").performClick()
+        if (iterativeEnabled) {
+            compose.onNodeWithTag("RepeatTypeRECURRING").performClick()
+            compose.onNodeWithText("Frequency: Weekly").performClick()
+        } else {
+            compose.onNodeWithText("Repeat: None").performClick()
+        }
         compose.onNodeWithText("Daily", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Set a due date to repeat this task").assertExists()
-        compose.onNodeWithText("Apply").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Due: Select date").assertDoesNotExist()
+
+        val due = LocalDate.now(ZoneOffset.UTC).withDayOfMonth(15)
+        val until = due.plusDays(5).with(TemporalAdjusters.nextOrSame(DayOfWeek.SATURDAY))
+        val calendarLabel = DateTimeFormatter.ofPattern("EEEE, MMMM d, uuuu", Locale.US)
+        compose.onNodeWithText("Until: Select date").performScrollTo().performClick()
+        compose.onNodeWithText(until.format(calendarLabel)).performScrollTo().performClick()
+        compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithText("Apply").performScrollTo().performClick()
+        compose.onNodeWithText("A recurring series requires Due").assertExists()
+        compose.onNodeWithText("Create").assertIsNotEnabled()
+        compose.onNode(hasContentDescription("Due") and hasClickAction()).performScrollTo().performClick()
+        compose.onNodeWithText(due.format(calendarLabel)).performScrollTo().performClick()
+        compose.onNodeWithText("OK").performClick()
+        compose.onNodeWithText("Create").performClick()
+
+        compose.runOnIdle {
+            assertEquals("daily", createdRule?.interval)
+            assertEquals("${due}T00:00:00Z", createdDue)
+            assertEquals("${until}T00:00:00Z", createdRule?.until)
+        }
     }
 
     @Test fun createFailureKeepsEnteredDescription() {
         compose.setContent {
             NordicTheme {
                 AddTaskDialog(
-                    emptyList(), emptyList(), initialDescription = "Draft", onDismiss = {}, onConfirm = { _, _, _ ->
+                    emptyList(), emptyList(), initial = InitialTaskFields(description = "Draft"), onDismiss = {}, onConfirm = { _, _, _ ->
                     },
                     onCreate = { _, _, _, _ -> TaskEditResult.Failure("Storage unavailable") },
                 )
@@ -87,7 +163,7 @@ class RecurrenceCreationUiTest {
 
     @Test fun customIntervalAndClearUntilChangeOnlyTheRequestedRule() {
         val rule = mutableStateOf<RecurrenceRule?>(RecurrenceRule("daily", "2030-01-01T00:00:00Z"))
-        compose.setContent { NordicTheme { RecurrenceFields(rule.value, "2030-01-01T00:00:00Z", { rule.value = it }, null) } }
+        compose.setContent { NordicTheme { RecurrenceFields(rule.value, "2030-01-01T00:00:00Z", { rule.value = it }) } }
         compose.onNodeWithTag("RepeatControl").performClick()
         compose.onNodeWithText("Repeat: Daily").performClick()
         compose.onNodeWithText("Custom", useUnmergedTree = true).performClick()
@@ -106,7 +182,7 @@ class RecurrenceCreationUiTest {
         val rule = mutableStateOf<RecurrenceRule?>(RecurrenceRule("daily", "2030-01-01T00:00:00Z"))
         val due = "2030-02-01T00:00:00Z"
         compose.setContent {
-            NordicTheme { RecurrenceFields(rule.value, due, { rule.value = it }, rule.value?.creationError(due)) }
+            NordicTheme { RecurrenceFields(rule.value, due, { rule.value = it }) }
         }
         compose.onNodeWithTag("RepeatControl").performClick()
         compose.onNodeWithText("Until cannot be earlier than Due").assertExists()
@@ -123,7 +199,7 @@ class RecurrenceCreationUiTest {
             CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
                 NordicTheme(darkTheme = dark.value, fontSizePercent = 150) {
                     AddTaskDialog(
-                        emptyList(), emptyList(), initialDescription = "A long description that wraps across lines",
+                        emptyList(), emptyList(), initial = InitialTaskFields(description = "A long description that wraps across lines"),
                         onDismiss = {}, onConfirm = { _, _, _ -> },
                     )
                 }

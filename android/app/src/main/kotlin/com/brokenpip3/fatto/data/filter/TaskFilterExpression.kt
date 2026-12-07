@@ -38,6 +38,7 @@ object SupportedVirtualTags {
     val names =
         listOf(
             "PENDING",
+            "ITERATIVE",
             "COMPLETED",
             "DUE",
             "WAITING",

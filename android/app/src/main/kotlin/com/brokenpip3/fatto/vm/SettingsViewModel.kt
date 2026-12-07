@@ -199,6 +199,12 @@ class SettingsViewModel(
     val taskContexts = repository.taskContexts
     val activeTaskContextId = repository.activeTaskContextId
 
+    val iterationWritingEnabled = repository.iterationWritingEnabled
+
+    fun onIterationWritingEnabledChange(enabled: Boolean) {
+        repository.setIterationWritingEnabled(enabled)
+    }
+
     private val _journalTimeEnabled = MutableStateFlow(false)
     val journalTimeEnabled = _journalTimeEnabled.asStateFlow()
 

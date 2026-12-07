@@ -185,6 +185,7 @@ private data class ContextSettingsSectionState(
     val taskrcImportText: String,
     val taskrcImportPreview: TaskrcImportPreview?,
     val journalTimeEnabled: Boolean,
+    val iterationWritingEnabled: Boolean,
     val defaultProjectEnabled: Boolean,
     val defaultProject: String?,
     val taskContexts: List<TaskContext>,
@@ -197,6 +198,7 @@ private data class ContextSettingsSectionActions(
     val onPreviewTaskrcImport: () -> Unit,
     val onApplyTaskrcImport: () -> Unit,
     val onJournalTimeEnabledChange: (Boolean) -> Unit,
+    val onIterationWritingEnabledChange: (Boolean) -> Unit,
     val onDefaultProjectEnabledChange: (Boolean) -> Unit,
     val onDefaultProjectSelected: (String) -> Unit,
     val onUseContext: (String) -> Unit,
@@ -299,6 +301,7 @@ fun SettingsScreen(
     val taskrcImportText by viewModel.taskrcImportText.collectAsState()
     val taskrcImportPreview by viewModel.taskrcImportPreview.collectAsState()
     val journalTimeEnabled by viewModel.journalTimeEnabled.collectAsState()
+    val iterationWritingEnabled by viewModel.iterationWritingEnabled.collectAsState()
 
     var selectedTab by rememberSaveable {
         mutableStateOf(
@@ -501,6 +504,7 @@ fun SettingsScreen(
                                     taskrcImportText = taskrcImportText,
                                     taskrcImportPreview = taskrcImportPreview,
                                     journalTimeEnabled = journalTimeEnabled,
+                                    iterationWritingEnabled = iterationWritingEnabled,
                                     defaultProjectEnabled = defaultProjectEnabled,
                                     defaultProject = defaultProject,
                                     taskContexts = taskContexts,
@@ -513,6 +517,7 @@ fun SettingsScreen(
                                     onPreviewTaskrcImport = viewModel::previewTaskrcImport,
                                     onApplyTaskrcImport = onApplyTaskrcImport,
                                     onJournalTimeEnabledChange = viewModel::onJournalTimeEnabledChange,
+                                    onIterationWritingEnabledChange = viewModel::onIterationWritingEnabledChange,
                                     onDefaultProjectEnabledChange = viewModel::onDefaultProjectEnabledChange,
                                     onDefaultProjectSelected = viewModel::onDefaultProjectSelected,
                                     onUseContext = viewModel::setActiveTaskContext,
@@ -1283,6 +1288,7 @@ private fun ContextSettingsSection(
     showDefaultProjectPicker: Boolean,
     onShowDefaultProjectPickerChange: (Boolean) -> Unit,
 ) {
+    var confirmIterationWriting by rememberSaveable { mutableStateOf(false) }
     var contextsOffset by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(state.scrollToContexts, contextsOffset) {
         val offset = contextsOffset
@@ -1291,6 +1297,31 @@ private fun ContextSettingsSection(
             actions.onContextsScrollHandled()
         }
     }
+    if (confirmIterationWriting) {
+        AlertDialog(
+            onDismissRequest = { confirmIterationWriting = false },
+            shape = MaterialTheme.shapes.extraLarge,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Enable iterative tasks?", style = MaterialTheme.typography.headlineSmall) },
+            text = {
+                Text(
+                    "Upgrade every Taskwarrior client in this sync group to 3.6 or newer first. " +
+                        "Taskwarrior 3.5 can report edit errors after syncing iterative tasks.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmIterationWriting = false
+                    actions.onIterationWritingEnabledChange(true)
+                }) { Text("Enable") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmIterationWriting = false }) { Text("Cancel") }
+            },
+        )
+    }
+
     SettingsSection(scrollState = scrollState) {
         Text(
             text = "Taskrc",
@@ -1314,6 +1345,19 @@ private fun ContextSettingsSection(
                 text = "Task defaults",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.primary,
+            )
+
+            SettingsCheckboxRow(
+                checked = state.iterationWritingEnabled,
+                onCheckedChange = { enabled ->
+                    if (enabled) {
+                        confirmIterationWriting = true
+                    } else {
+                        actions.onIterationWritingEnabledChange(false)
+                    }
+                },
+                label = "Enable iterative tasks",
+                modifier = Modifier.testTag("IterationWritingToggle"),
             )
 
             SettingsCheckboxRow(

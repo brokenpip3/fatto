@@ -34,7 +34,7 @@ class RecurrenceControlsTest {
                 TaskDateAndPriorityControls(
                     priority = null, due = "2030-01-01T00:00:00Z", scheduled = null, wait = null,
                     onPriorityChange = {}, onDateClick = {},
-                    trailingControl = { RecurrenceFields(RecurrenceRule("weekly"), "2030-01-01T00:00:00Z", {}, null) },
+                    trailingControl = { RecurrenceFields(RecurrenceRule("weekly"), "2030-01-01T00:00:00Z", {}) },
                 )
             }
         }
