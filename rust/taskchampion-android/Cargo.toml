@@ -16,7 +16,7 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 taskchampion = { version = "3.2.0", features = ["sync", "storage", "bundled", "iterative-tasks"] }
-uniffi = "0.32"
+uniffi = "0.33"
 thiserror = "2"
 # we match taskchampion 3.2.0's rusqlite dependency to avoid link conflict
 rusqlite = { version = "0.41", features = ["bundled"] }
