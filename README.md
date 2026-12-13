@@ -29,7 +29,7 @@ src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
 
 You can download the latest apk from the [releases](https://github.com/brokenpip3/fatto/releases/latest) page.
 
-By time to time we also release beta versions, you can test it without interfering with the stable version, the stable version is a different app from an android perspective, so you can keep both or only use the stable one.
+From time to time we also release beta versions, you can test it without interfering with the stable version, the stable version is a different app from an android perspective, so you can keep both or only use the stable one.
 
 ## Architecture
 
