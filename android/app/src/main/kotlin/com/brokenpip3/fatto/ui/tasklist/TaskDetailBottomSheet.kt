@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -309,20 +311,32 @@ fun TaskDetailBottomSheet(
         }
     }
 
+    // `rememberModalBottomSheetState` keys its rememberSaveable on the
+    // `confirmValueChange` lambda, so a lambda that captures editor state makes the
+    // sheet state be recreated on recomposition and the sheet replays its enter
+    // animation. Route the callback through rememberUpdatedState and remember the
+    // lambda itself so the sheet state survives recomposition.
+    val currentRequestClose by rememberUpdatedState(requestClose)
+    val confirmSheetValueChange =
+        remember {
+            { target: SheetValue ->
+                if (target == SheetValue.Hidden) {
+                    currentRequestClose()
+                    false
+                } else {
+                    true
+                }
+            }
+        }
+    val sheetState =
+        androidx.compose.material3.rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = confirmSheetValueChange,
+        )
+
     ModalBottomSheet(
         onDismissRequest = requestClose,
-        sheetState =
-            androidx.compose.material3.rememberModalBottomSheetState(
-                skipPartiallyExpanded = true,
-                confirmValueChange = {
-                    if (it == androidx.compose.material3.SheetValue.Hidden) {
-                        requestClose()
-                        false
-                    } else {
-                        true
-                    }
-                },
-            ),
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.extraLarge,
         dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)) },
