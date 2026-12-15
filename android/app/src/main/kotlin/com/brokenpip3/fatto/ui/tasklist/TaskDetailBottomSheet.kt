@@ -317,11 +317,12 @@ fun TaskDetailBottomSheet(
     // animation. Route the callback through rememberUpdatedState and remember the
     // lambda itself so the sheet state survives recomposition.
     val currentRequestClose by rememberUpdatedState(requestClose)
+    val dismissEditor: () -> Unit = remember { { currentRequestClose() } }
     val confirmSheetValueChange =
         remember {
             { target: SheetValue ->
                 if (target == SheetValue.Hidden) {
-                    currentRequestClose()
+                    dismissEditor()
                     false
                 } else {
                     true
@@ -335,7 +336,7 @@ fun TaskDetailBottomSheet(
         )
 
     ModalBottomSheet(
-        onDismissRequest = requestClose,
+        onDismissRequest = dismissEditor,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = MaterialTheme.shapes.extraLarge,
