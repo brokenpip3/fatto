@@ -243,6 +243,7 @@ class TaskViewModel(
     val showInternalTags: StateFlow<Boolean> = repository.showInternalTags
     val showPriorityBadge: StateFlow<Boolean> = repository.showPriorityBadge
     val showUrgencyBar: StateFlow<Boolean> = repository.showUrgencyBar
+    val cardTintPercent: StateFlow<Int> = repository.cardTintPercent
     val allTasks: StateFlow<List<Task>> = repository.tasks
     val recurrenceDiagnostics = repository.recurrenceDiagnostics
     val syncTransportError = repository.syncTransportError

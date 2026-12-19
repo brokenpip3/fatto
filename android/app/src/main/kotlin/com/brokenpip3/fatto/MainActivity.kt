@@ -350,7 +350,7 @@ class MainActivity : ComponentActivity() {
                                                         saveState = true
                                                     }
                                                     launchSingleTop = true
-                                                    restoreState = screen != "tasks"
+                                                    restoreState = screen != "tasks" && screen != "settings"
                                                 }
                                             },
                                             colors =

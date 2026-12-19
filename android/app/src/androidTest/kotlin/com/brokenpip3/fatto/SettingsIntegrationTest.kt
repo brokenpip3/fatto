@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -141,44 +140,42 @@ class SettingsIntegrationTest {
     }
 
     @Test
-    fun testSettingsTabsRevealSections() {
+    fun settingsPanelOpensSectionsAndBackReturnsToPanel() {
         composeTestRule.onNodeWithText("Settings").performClick()
 
-        composeTestRule.onNodeWithTag("SettingsTabSync").assertIsSelected()
+        composeTestRule.onNodeWithTag("SettingsPanel").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sync Server URL").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("SettingsTabSync").performScrollTo().performClick()
         composeTestRule.onNodeWithText("Sync Server URL").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("SettingsPanel").assertDoesNotExist()
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
 
         composeTestRule.onNodeWithTag("SettingsTabTaskrc").performScrollTo().performClick()
         composeTestRule.onNodeWithText("Taskrc import").assertIsDisplayed()
         composeTestRule.onNodeWithText("Contexts").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("First day of week").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Back to Settings").performClick()
 
         composeTestRule.onNodeWithTag("SettingsTabDisplay").performScrollTo().performClick()
         composeTestRule.onNodeWithText("Show completed tasks").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Back to Settings").performClick()
 
         composeTestRule.onNodeWithTag("SettingsTabNotifications").performScrollTo().performClick()
         composeTestRule.onNodeWithText("Enable daily notifications").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Back to Settings").performClick()
 
         composeTestRule.onNodeWithTag("SettingsTabAbout").performScrollTo().performClick()
         composeTestRule.onNodeWithText("Fatto").assertIsDisplayed()
     }
 
     @Test
-    fun settingsTabsOrderNotificationsHooksBackupAndAbout() {
+    fun settingsPanelOffersEverySection() {
         composeTestRule.onNodeWithText("Settings").performClick()
 
-        val tabPositions =
-            listOf("SettingsTabNotifications", "SettingsTabHooks", "SettingsTabBackup", "SettingsTabAbout")
-                .map { tag ->
-                    composeTestRule
-                        .onNodeWithTag(tag)
-                        .fetchSemanticsNode()
-                        .layoutInfo
-                        .coordinates
-                        .positionInRoot()
-                        .x
-                }
-
-        assertTrue(tabPositions.zipWithNext().all { (left, right) -> left < right })
+        listOf("Sync", "Taskrc", "Display", "Notifications", "Calendar", "Review", "Hooks", "Backup", "About")
+            .forEach { section ->
+                composeTestRule.onNodeWithTag("SettingsTab$section").performScrollTo().assertIsDisplayed()
+            }
     }
 
     @Test
@@ -189,6 +186,7 @@ class SettingsIntegrationTest {
         composeTestRule.onNodeWithText("Auto wait due/scheduled tasks").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Stop active task before completing").performScrollTo().assertIsDisplayed()
 
+        composeTestRule.onNodeWithContentDescription("Back to Settings").performClick()
         composeTestRule.onNodeWithTag("SettingsTabDisplay").performScrollTo().performClick()
         composeTestRule.onNodeWithText("Auto wait due/scheduled tasks").assertDoesNotExist()
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import com.brokenpip3.fatto.ui.theme.CardTint
 import com.brokenpip3.fatto.ui.theme.FontSize
 import kotlin.math.roundToInt
 
@@ -26,18 +27,55 @@ internal fun FontSizeSetting(
     fontSizePercent: Int,
     onFontSizePercentChange: (Int) -> Unit,
 ) {
-    var selectedPercent by remember(fontSizePercent) { mutableFloatStateOf(fontSizePercent.toFloat()) }
+    PercentSetting(
+        label = "Font size",
+        testTagPrefix = "FontSize",
+        percent = fontSizePercent,
+        onPercentChange = onFontSizePercentChange,
+        defaultPercent = FontSize.DEFAULT_PERCENT,
+        range = FontSize.MIN_PERCENT..FontSize.MAX_PERCENT,
+        step = 10,
+    )
+}
+
+@Composable
+internal fun CardTintSetting(
+    cardTintPercent: Int,
+    onCardTintPercentChange: (Int) -> Unit,
+) {
+    PercentSetting(
+        label = "Card tint",
+        testTagPrefix = "CardTint",
+        percent = cardTintPercent,
+        onPercentChange = onCardTintPercentChange,
+        defaultPercent = CardTint.DEFAULT_PERCENT,
+        range = CardTint.MIN_PERCENT..CardTint.MAX_PERCENT,
+        step = 1,
+    )
+}
+
+@Composable
+private fun PercentSetting(
+    label: String,
+    testTagPrefix: String,
+    percent: Int,
+    onPercentChange: (Int) -> Unit,
+    defaultPercent: Int,
+    range: IntRange,
+    step: Int,
+) {
+    var selectedPercent by remember(percent) { mutableFloatStateOf(percent.toFloat()) }
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Font size: ${selectedPercent.roundToInt()}%",
+                text = "$label: ${selectedPercent.roundToInt()}%",
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.weight(1f),
             )
             TextButton(
-                onClick = { onFontSizePercentChange(FontSize.DEFAULT_PERCENT) },
-                enabled = fontSizePercent != FontSize.DEFAULT_PERCENT,
-                modifier = Modifier.testTag("ResetFontSizeButton").semantics { contentDescription = "Reset font size" },
+                onClick = { onPercentChange(defaultPercent) },
+                enabled = percent != defaultPercent,
+                modifier = Modifier.testTag("Reset${testTagPrefix}Button").semantics { contentDescription = "Reset ${label.lowercase()}" },
             ) {
                 Text("Reset")
             }
@@ -45,19 +83,14 @@ internal fun FontSizeSetting(
         Slider(
             value = selectedPercent,
             onValueChange = { selectedPercent = it },
-            onValueChangeFinished = { onFontSizePercentChange(selectedPercent.roundToInt()) },
-            valueRange = FontSize.MIN_PERCENT.toFloat()..FontSize.MAX_PERCENT.toFloat(),
-            steps = 6,
+            onValueChangeFinished = { onPercentChange(selectedPercent.roundToInt()) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = (range.last - range.first) / step - 1,
             modifier =
-                Modifier.fillMaxWidth().testTag("FontSizeSlider").semantics {
-                    contentDescription = "Font size"
+                Modifier.fillMaxWidth().testTag("${testTagPrefix}Slider").semantics {
+                    contentDescription = label
                     stateDescription = "${selectedPercent.roundToInt()}%"
                 },
-        )
-        Text(
-            text = "Adjusts the app text relative to your Android font size. Changes apply when you release the slider.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
