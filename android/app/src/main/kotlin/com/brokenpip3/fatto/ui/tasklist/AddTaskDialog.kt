@@ -63,6 +63,7 @@ data class InitialTaskFields(
     val project: String? = null,
     val tags: List<String> = emptyList(),
     val description: String = "",
+    val due: String? = null,
 )
 
 private fun matchingSuggestions(
@@ -101,7 +102,7 @@ fun AddTaskDialog(
     var newTag by rememberSaveable { mutableStateOf("") }
 
     var waitDate by rememberSaveable { mutableStateOf<String?>(null) }
-    var dueDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var dueDate by rememberSaveable { mutableStateOf(initial.due) }
     var scheduledDate by rememberSaveable { mutableStateOf<String?>(null) }
 
     var explicitDateClears by rememberSaveable { mutableStateOf(emptySet<String>()) }

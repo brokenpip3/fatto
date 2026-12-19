@@ -19,6 +19,9 @@ import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
+import com.brokenpip3.fatto.data.SettingsRepositoryImpl
+import com.brokenpip3.fatto.data.TaskRepository
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -52,16 +55,58 @@ class CalendarIntegrationTest {
             .edit()
             .clear()
             .commit()
+    }
+
+    @Test
+    fun overdueDayIsAnnounced() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val overdueDate = LocalDate.now().withDayOfMonth(1).minusDays(1)
+        runBlocking {
+            val repository = TaskRepository(context, SettingsRepositoryImpl(context))
+            repository.init()
+            repository.addTask("Overdue calendar task", null, emptyList(), null, "${overdueDate}T00:00:00Z", null)
+        }
         scenario = ActivityScenario.launch(MainActivity::class.java)
+        composeTestRule.onNodeWithText("Calendar").performClick()
+        composeTestRule.onNodeWithContentDescription("Previous Month").performClick()
+        val formattedDate = overdueDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()))
+        composeTestRule.waitUntilAtLeastOneExists(
+            hasContentDescription("$formattedDate, tasks available, overdue tasks"),
+            15000,
+        )
     }
 
     @After
     fun closeActivity() {
-        scenario.close()
+        if (::scenario.isInitialized) scenario.close()
+    }
+
+    @Test
+    fun createsTaskWithSelectedCalendarDate() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+        val date = LocalDate.now()
+        val formattedDate = date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.getDefault()))
+        composeTestRule.onNodeWithText("Calendar").performClick()
+        composeTestRule.onNodeWithContentDescription("$formattedDate, no tasks, today").performClick()
+        composeTestRule.waitUntilAtLeastOneExists(hasText("New Task"), 10000)
+        composeTestRule.onNodeWithText("Description").performTextInput("Created from Calendar")
+        composeTestRule.onNodeWithText("Create").performClick()
+        composeTestRule.waitUntilDoesNotExist(hasText("New Task"), 10000)
+
+        val populatedDay = "$formattedDate, tasks available, today"
+        composeTestRule.waitUntilAtLeastOneExists(hasContentDescription(populatedDay), 15000)
+        composeTestRule.onNodeWithContentDescription(populatedDay).performClick()
+        composeTestRule.waitUntilAtLeastOneExists(hasText("Created from Calendar"), 5000)
+        composeTestRule.onNodeWithText("Add task").performClick()
+        composeTestRule.waitUntilAtLeastOneExists(
+            hasText(date.toString()) and hasAnyAncestor(hasTestTag("AddTaskDialog")),
+            10000,
+        )
     }
 
     @Test
     fun testDueDateRoundTrip() {
+        scenario = ActivityScenario.launch(MainActivity::class.java)
         val description = "Due date test ${System.currentTimeMillis()}"
         val todayStr = LocalDate.now().toString()
 
