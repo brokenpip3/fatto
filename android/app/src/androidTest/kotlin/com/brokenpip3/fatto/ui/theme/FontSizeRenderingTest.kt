@@ -32,7 +32,7 @@ class FontSizeRenderingTest {
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
                 NordicTheme(fontSizePercent = 150) {
-                    CalendarScreen(viewModel, {})
+                    CalendarScreen(viewModel, onTaskClick = {}, onAddTask = {})
                 }
             }
         }

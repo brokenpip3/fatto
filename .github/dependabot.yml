@@ -40,6 +40,14 @@ updates:
           - "androidx.test.ext:*"
           - "androidx.test.espresso:*"
     ignore:
+      - dependency-name: "org.jetbrains.kotlin:kotlin-gradle-plugin"
+        versions:
+          - "[2.5.0,)"
+
+      - dependency-name: "org.jetbrains.kotlin.plugin.compose"
+        versions:
+          - "[2.5.0,)"
+
       # These dependencies require compileSdk 37.
       - dependency-name: "androidx.glance:glance-appwidget"
         versions:
