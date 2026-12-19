@@ -18,7 +18,7 @@ jobs:
           sudo rm -rf /opt/ghc
           sudo rm -rf /usr/local/share/boost
           sudo rm -rf /usr/local/share/powershell
-      - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e
+      - uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78
         with:
           extra-conf: |
             experimental-features = nix-command flakes
@@ -84,7 +84,7 @@ jobs:
           sudo rm -rf /opt/ghc
           sudo rm -rf /usr/local/share/boost
           sudo rm -rf /usr/local/share/powershell
-      - uses: NixOS/nix-installer-action@525a109640dd0e2661aece85cabc342927c86c4e
+      - uses: NixOS/nix-installer-action@a327cb1833c3e1477682d112e58a40b219d22b78
         with:
           extra-conf: |
             experimental-features = nix-command flakes
