@@ -12,7 +12,7 @@ Fatto (italian for "*done*") is a handy TaskWarrior client for Android. It syncs
 - **tags**: auto-resizing tag list with pending task counts
 - **calendar**: date/time pickers and one-way export of scheduled tasks to android calendars
 - **notifications**: daily summaries of due/scheduled tasks
-- **recurrence and iterative**: create, edit, replace and stop recurring/iterative series;
+- **recurrence and iterative**: create, edit, replace and stop recurring/iterative series
 - **auto-suggestions**: smart suggestions for projects and tags during task creation
 
 For more info, see the [docs](./docs/).

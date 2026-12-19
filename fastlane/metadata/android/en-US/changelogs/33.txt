@@ -1,0 +1,3 @@
+- add support for iterative tasks
+- better settings navigation and card tint setting
+- calendar: show overdue and allow creating tasks
