@@ -36,6 +36,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -253,6 +254,9 @@ class MainActivity : ComponentActivity() {
                     val compactNavigation = effectiveFontScale() >= 1.5f
                     val navController = rememberNavController()
                     val navBackStackEntry by navController.currentBackStackEntryAsState()
+                    var taskToEditFromCalendar by rememberSaveable(saver = TaskEditorSavedState.nullableTaskStateSaver) {
+                        mutableStateOf<Task?>(null)
+                    }
                     val navigationReady = navBackStackEntry != null
                     val taskUuid = notificationTaskUuid
                     LaunchedEffect(notificationOpenReview, navigationReady) {
@@ -383,10 +387,6 @@ class MainActivity : ComponentActivity() {
                                 val availableTags by taskViewModel.availableTags.collectAsState()
                                 val selectableProjects by taskViewModel.selectableProjects.collectAsState()
                                 val allTasks by taskViewModel.allTasks.collectAsState()
-                                val activeProject by taskViewModel.activeProject.collectAsState()
-                                val selectedTags by taskViewModel.selectedTags.collectAsState()
-                                val defaultProjectEnabled by settingsViewModel.defaultProjectEnabled.collectAsState()
-                                val defaultProject by settingsViewModel.defaultProject.collectAsState()
                                 val showInternalTags by taskViewModel.showInternalTags.collectAsState()
                                 val firstDayOfWeek by settingsViewModel.firstDayOfWeek.collectAsState()
                                 val confirmActions by settingsViewModel.confirmActions.collectAsState()
@@ -400,6 +400,14 @@ class MainActivity : ComponentActivity() {
                                         dialogInitialDescription = shared
                                         pendingShareDescription = null
                                         showAddTaskDialog = true
+                                    }
+                                }
+
+                                LaunchedEffect(taskToEditFromCalendar) {
+                                    taskToEditFromCalendar?.let { task ->
+                                        editingReview = false
+                                        if (task.isRecurrenceTemplate) selectedSeries = task else selectedTask = task
+                                        taskToEditFromCalendar = null
                                     }
                                 }
 
@@ -441,37 +449,11 @@ class MainActivity : ComponentActivity() {
                                 }
 
                                 if (showAddTaskDialog) {
-                                    val initialProject =
-                                        activeProject ?: defaultProject.takeIf { defaultProjectEnabled }
-                                    AddTaskDialog(
-                                        availableProjects = selectableProjects,
-                                        availableTags = availableTags.toList(),
-                                        initial =
-                                            InitialTaskFields(
-                                                initialProject, selectedTags.toList(), dialogInitialDescription.orEmpty(),
-                                            ),
+                                    TaskCreationDialog(
+                                        taskViewModel = taskViewModel,
+                                        settingsViewModel = settingsViewModel,
+                                        description = dialogInitialDescription.orEmpty(),
                                         onDismiss = { showAddTaskDialog = false },
-                                        onConfirm = { props, openEditor, clears ->
-                                            lifecycleScope.launch { taskViewModel.createTask(props, null, openEditor, clears) }
-                                            showAddTaskDialog = false
-                                        },
-                                        firstDayOfWeek = firstDayOfWeek,
-                                        onCreate = {
-                                            props,
-                                            rule,
-                                            openEditor,
-                                            clears,
-                                            ->
-                                            taskViewModel.createTask(props, rule, openEditor, clears)
-                                        },
-                                        onCreateIterative =
-                                            if (iterationWritingEnabled) {
-                                                { props, rule, openEditor, clears ->
-                                                    taskViewModel.createTask(props, null, openEditor, clears, iteration = rule)
-                                                }
-                                            } else {
-                                                null
-                                            },
                                     )
                                 }
 
@@ -556,8 +538,19 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             composable("calendar") {
+                                var draftDue by rememberSaveable { mutableStateOf<String?>(null) }
+                                LaunchedEffect(Unit) {
+                                    taskViewModel.taskCreatedEvent.collect { event ->
+                                        if (event.openEditor) {
+                                            draftDue = null
+                                            taskToEditFromCalendar = event.task
+                                            navController.navigate("tasks") { launchSingleTop = true }
+                                        }
+                                    }
+                                }
                                 CalendarScreen(
                                     viewModel = taskViewModel,
+                                    onAddTask = { date -> draftDue = "${date}T00:00:00Z" },
                                     onTaskClick = { task ->
                                         taskViewModel.onSearchQueryChange("uuid:${task.uuid}")
                                         navController.navigate("tasks") {
@@ -569,6 +562,14 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                 )
+                                draftDue?.let { due ->
+                                    TaskCreationDialog(
+                                        taskViewModel = taskViewModel,
+                                        settingsViewModel = settingsViewModel,
+                                        due = due,
+                                        onDismiss = { draftDue = null },
+                                    )
+                                }
                             }
                             composable("reports") { ReportsScreen(reportsViewModel) }
                             composable("tags") {
@@ -603,6 +604,52 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    @Composable
+    private fun TaskCreationDialog(
+        taskViewModel: TaskViewModel,
+        settingsViewModel: SettingsViewModel,
+        description: String = "",
+        due: String? = null,
+        onDismiss: () -> Unit,
+    ) {
+        val availableTags by taskViewModel.availableTags.collectAsState()
+        val selectableProjects by taskViewModel.selectableProjects.collectAsState()
+        val activeProject by taskViewModel.activeProject.collectAsState()
+        val selectedTags by taskViewModel.selectedTags.collectAsState()
+        val defaultProjectEnabled by settingsViewModel.defaultProjectEnabled.collectAsState()
+        val defaultProject by settingsViewModel.defaultProject.collectAsState()
+        val firstDayOfWeek by settingsViewModel.firstDayOfWeek.collectAsState()
+        val iterationWritingEnabled by settingsViewModel.iterationWritingEnabled.collectAsState()
+        AddTaskDialog(
+            availableProjects = selectableProjects,
+            availableTags = availableTags.toList(),
+            initial =
+                InitialTaskFields(
+                    project = activeProject ?: defaultProject.takeIf { defaultProjectEnabled },
+                    tags = selectedTags.toList(),
+                    description = description,
+                    due = due,
+                ),
+            onDismiss = onDismiss,
+            onConfirm = { props, openEditor, clears ->
+                lifecycleScope.launch { taskViewModel.createTask(props, null, openEditor, clears) }
+                onDismiss()
+            },
+            firstDayOfWeek = firstDayOfWeek,
+            onCreate = { props, rule, openEditor, clears ->
+                taskViewModel.createTask(props, rule, openEditor, clears)
+            },
+            onCreateIterative =
+                if (iterationWritingEnabled) {
+                    { props, rule, openEditor, clears ->
+                        taskViewModel.createTask(props, null, openEditor, clears, iteration = rule)
+                    }
+                } else {
+                    null
+                },
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

@@ -39,21 +39,27 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.brokenpip3.fatto.data.TaskDateTime
 import com.brokenpip3.fatto.data.model.Task
+import com.brokenpip3.fatto.data.model.dateValue
 import com.brokenpip3.fatto.ui.common.LocalTaskNow
 import com.brokenpip3.fatto.ui.common.LocalTaskTimeZone
 import com.brokenpip3.fatto.ui.tasklist.TaskItem
 import com.brokenpip3.fatto.ui.tasklist.completionConfirmationMessage
 import com.brokenpip3.fatto.ui.theme.FattoMetrics
+import com.brokenpip3.fatto.ui.theme.FattoOpacity
 import com.brokenpip3.fatto.ui.theme.FattoSpacing
 import com.brokenpip3.fatto.ui.theme.effectiveFontScale
 import com.brokenpip3.fatto.vm.TaskViewModel
@@ -70,14 +76,20 @@ import java.util.Locale
 fun CalendarScreen(
     viewModel: TaskViewModel,
     onTaskClick: (Task) -> Unit,
+    onAddTask: (LocalDate) -> Unit,
 ) {
     val tasksByDate by viewModel.tasksByDate.collectAsState()
     val allTasks by viewModel.allTasks.collectAsState()
     val firstDayOfWeekSetting by viewModel.firstDayOfWeek.collectAsState()
     val showPriorityBadge by viewModel.showPriorityBadge.collectAsState()
     val showUrgencyBar by viewModel.showUrgencyBar.collectAsState()
+    val now = LocalTaskNow.current
+    val zone = LocalTaskTimeZone.current
+    val today = now.atZone(zone).toLocalDate()
     val largeFontScale = effectiveFontScale() >= 1.5f
-    var currentMonth by remember { mutableStateOf(YearMonth.now()) }
+    var currentMonth by rememberSaveable(
+        stateSaver = Saver(save = { it.toString() }, restore = YearMonth::parse),
+    ) { mutableStateOf(YearMonth.from(today)) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
     var taskToComplete by remember { mutableStateOf<Task?>(null) }
 
@@ -183,8 +195,10 @@ fun CalendarScreen(
                     ) {
                         items(days) { date ->
                             if (date != null) {
-                                val hasTasks = tasksByDate.containsKey(date)
-                                val isToday = date == LocalTaskNow.current.atZone(LocalTaskTimeZone.current).toLocalDate()
+                                val tasksForDate = tasksByDate[date].orEmpty()
+                                val hasTasks = tasksForDate.isNotEmpty()
+                                val hasOverdueTasks = tasksForDate.any { TaskDateTime.isOverdue(it.dateValue("due"), now, zone) }
+                                val isToday = date == today
                                 val isSelected = selectedDate == date
 
                                 Box(
@@ -192,14 +206,15 @@ fun CalendarScreen(
                                         Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = FattoMetrics.minTouchTarget)
-                                            .clickable(enabled = hasTasks) {
-                                                if (hasTasks) selectedDate = date
+                                            .clickable(onClickLabel = if (hasTasks) "View tasks" else "Add task") {
+                                                if (hasTasks) selectedDate = date else onAddTask(date)
                                             }
                                             .semantics {
                                                 contentDescription =
                                                     buildString {
                                                         append(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy")))
                                                         append(if (hasTasks) ", tasks available" else ", no tasks")
+                                                        if (hasOverdueTasks) append(", overdue tasks")
                                                         if (isToday) append(", today")
                                                     }
                                                 selected = isSelected
@@ -238,7 +253,13 @@ fun CalendarScreen(
                                                     Modifier
                                                         .size(FattoSpacing.xSmall)
                                                         .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.primary),
+                                                        .background(
+                                                            if (hasOverdueTasks) {
+                                                                MaterialTheme.colorScheme.error
+                                                            } else {
+                                                                MaterialTheme.colorScheme.primary
+                                                            },
+                                                        ),
                                             )
                                         }
                                     }
@@ -253,8 +274,10 @@ fun CalendarScreen(
         }
 
         // Bottom Sheet
-        if (selectedDate != null) {
-            val tasksForDate = tasksByDate[selectedDate] ?: emptyList()
+        selectedDate?.let { date ->
+            val tasksForDate = tasksByDate[date].orEmpty()
+            val colors = MaterialTheme.colorScheme
+            val overdueCardColor = colors.error.copy(alpha = FattoOpacity.tint).compositeOver(colors.surface)
             val maxUrgency =
                 tasksByDate.values.flatten().maxOfOrNull { it.urgency } ?: 0.0f
             ModalBottomSheet(
@@ -269,10 +292,18 @@ fun CalendarScreen(
                             .padding(bottom = FattoSpacing.xxLarge),
                 ) {
                     Text(
-                        text = "Tasks for $selectedDate",
+                        text = "Tasks for $date",
                         style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.padding(bottom = FattoSpacing.large),
                     )
+                    TextButton(
+                        onClick = {
+                            selectedDate = null
+                            onAddTask(date)
+                        },
+                        modifier = Modifier.align(Alignment.End).heightIn(min = FattoMetrics.minTouchTarget),
+                    ) {
+                        Text("Add task", style = MaterialTheme.typography.labelLarge)
+                    }
 
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(FattoSpacing.small),
@@ -290,6 +321,12 @@ fun CalendarScreen(
                                 onDelete = { viewModel.deleteTask(task.uuid) },
                                 showPriorityBadge = showPriorityBadge,
                                 urgencyBarMax = maxUrgency.takeIf { showUrgencyBar },
+                                containerColor =
+                                    if (TaskDateTime.isOverdue(task.dateValue("due"), now, zone)) {
+                                        overdueCardColor
+                                    } else {
+                                        colors.surface
+                                    },
                             )
                         }
                     }
