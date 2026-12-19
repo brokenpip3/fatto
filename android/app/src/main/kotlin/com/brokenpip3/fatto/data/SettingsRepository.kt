@@ -10,6 +10,7 @@ import com.brokenpip3.fatto.data.review.ReviewPreferenceLock
 import com.brokenpip3.fatto.data.review.ReviewReminderPolicy
 import com.brokenpip3.fatto.data.review.ReviewReminderState
 import com.brokenpip3.fatto.data.review.ReviewSettings
+import com.brokenpip3.fatto.ui.theme.CardTint
 import com.brokenpip3.fatto.ui.theme.FontSize
 import com.brokenpip3.fatto.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,6 +92,7 @@ interface SettingsRepository {
     val swipeStartToEndAction: StateFlow<TaskSwipeAction>
     val swipeEndToStartAction: StateFlow<TaskSwipeAction>
     val fontSizePercent: StateFlow<Int>
+    val cardTintPercent: StateFlow<Int>
     val themeMode: StateFlow<ThemeMode>
     val taskContexts: StateFlow<List<TaskContext>>
     val activeTaskContextId: StateFlow<String?>
@@ -250,6 +252,10 @@ interface SettingsRepository {
     fun getFontSizePercent(): Int
 
     fun setFontSizePercent(value: Int)
+
+    fun getCardTintPercent(): Int
+
+    fun setCardTintPercent(value: Int)
 
     fun getThemeMode(): ThemeMode
 
@@ -453,6 +459,9 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
 
     private val _fontSizePercent = MutableStateFlow(getFontSizePercent())
     override val fontSizePercent: StateFlow<Int> = _fontSizePercent.asStateFlow()
+
+    private val _cardTintPercent = MutableStateFlow(getCardTintPercent())
+    override val cardTintPercent: StateFlow<Int> = _cardTintPercent.asStateFlow()
 
     private val _themeMode = MutableStateFlow(getThemeMode())
     override val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
@@ -879,6 +888,15 @@ class SettingsRepositoryImpl(context: Context) : SettingsRepository {
         val percent = FontSize.normalize(value)
         sharedPreferences?.edit()?.putInt("font_size_percent", percent)?.apply()
         _fontSizePercent.value = percent
+    }
+
+    override fun getCardTintPercent(): Int =
+        CardTint.normalize(sharedPreferences?.getInt("card_tint_percent", CardTint.DEFAULT_PERCENT) ?: CardTint.DEFAULT_PERCENT)
+
+    override fun setCardTintPercent(value: Int) {
+        val percent = CardTint.normalize(value)
+        sharedPreferences?.edit()?.putInt("card_tint_percent", percent)?.apply()
+        _cardTintPercent.value = percent
     }
 
     override fun getThemeMode(): ThemeMode {

@@ -3,6 +3,7 @@ package com.brokenpip3.fatto.ui.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
@@ -30,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -49,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -57,7 +58,6 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -123,21 +123,6 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.DateFormat
 import java.util.Date
-
-private enum class SettingsTab(
-    val label: String,
-    val tag: String,
-) {
-    SYNC("Sync", "SettingsTabSync"),
-    TASKRC("Taskrc", "SettingsTabTaskrc"),
-    DISPLAY("Display", "SettingsTabDisplay"),
-    NOTIFICATIONS("Notifications", "SettingsTabNotifications"),
-    CALENDAR("Calendar", "SettingsTabCalendar"),
-    REVIEW("Review", "SettingsTabReview"),
-    HOOKS("Hooks", "SettingsTabHooks"),
-    BACKUP("Backup", "SettingsTabBackup"),
-    ABOUT("About", "SettingsTabAbout"),
-}
 
 private data class SyncSettingsSectionState(
     val manualSyncIntervalSeconds: Int,
@@ -207,6 +192,7 @@ private data class ContextSettingsSectionActions(
 )
 
 private data class DisplaySettingsSectionState(
+    val cardTintPercent: Int,
     val showCompleted: Boolean,
     val showInternalTags: Boolean,
     val showEmptyProjects: Boolean,
@@ -220,6 +206,7 @@ private data class DisplaySettingsSectionState(
 )
 
 private data class DisplaySettingsSectionActions(
+    val onCardTintPercentChange: (Int) -> Unit,
     val onShowCompletedChange: (Boolean) -> Unit,
     val onShowInternalTagsChange: (Boolean) -> Unit,
     val onShowEmptyProjectsChange: (Boolean) -> Unit,
@@ -296,6 +283,7 @@ fun SettingsScreen(
     val swipeEndToStartAction by viewModel.swipeEndToStartAction.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val fontSizePercent by viewModel.fontSizePercent.collectAsState()
+    val cardTintPercent by viewModel.cardTintPercent.collectAsState()
     val taskContexts by viewModel.taskContexts.collectAsState()
     val activeTaskContextId by viewModel.activeTaskContextId.collectAsState()
     val taskrcImportText by viewModel.taskrcImportText.collectAsState()
@@ -303,21 +291,22 @@ fun SettingsScreen(
     val journalTimeEnabled by viewModel.journalTimeEnabled.collectAsState()
     val iterationWritingEnabled by viewModel.iterationWritingEnabled.collectAsState()
 
-    var selectedTab by rememberSaveable {
+    var destination by rememberSaveable(openContexts, openReview) {
         mutableStateOf(
             if (openReview) {
-                SettingsTab.REVIEW
+                SettingsDestination.REVIEW
             } else if (openContexts) {
-                SettingsTab.TASKRC
+                SettingsDestination.TASKRC
             } else {
-                SettingsTab.SYNC
+                null
             },
         )
     }
     val reviewSettings by viewModel.reviewSettings.collectAsState()
     val reviewSettingsError by viewModel.reviewSettingsError.collectAsState()
     val reviewScrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
-    var contextsScrollPending by rememberSaveable { mutableStateOf(openContexts) }
+    var contextsScrollPending by rememberSaveable(openContexts) { mutableStateOf(openContexts) }
+    val panelScrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
     val syncScrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
     val taskrcScrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
     val displayScrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
@@ -401,10 +390,19 @@ fun SettingsScreen(
         launchSnackbar("Taskrc import applied")
     }
 
+    BackHandler(enabled = destination != null) { destination = null }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings", style = MaterialTheme.typography.headlineSmall) },
+                title = { Text(destination?.label ?: "Settings", style = MaterialTheme.typography.headlineSmall) },
+                navigationIcon = {
+                    if (destination != null) {
+                        IconButton(onClick = { destination = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to Settings")
+                        }
+                    }
+                },
             )
         },
         snackbarHost = {
@@ -430,25 +428,11 @@ fun SettingsScreen(
                     .fillMaxSize()
                     .padding(padding),
         ) {
-            PrimaryScrollableTabRow(
-                selectedTabIndex = selectedTab.ordinal,
-                modifier = Modifier.fillMaxWidth().testTag("SettingsTabs"),
-                edgePadding = 0.dp,
-                containerColor = MaterialTheme.colorScheme.surface,
-            ) {
-                SettingsTab.entries.forEach { tab ->
-                    Tab(
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
-                        modifier = Modifier.testTag(tab.tag),
-                        text = { Text(tab.label, style = MaterialTheme.typography.labelLarge) },
-                    )
-                }
-            }
-
             Box(modifier = Modifier.weight(1f)) {
-                when (selectedTab) {
-                    SettingsTab.SYNC ->
+                when (destination) {
+                    null -> SettingsPanel(panelScrollState, onOpen = { destination = it })
+
+                    SettingsDestination.SYNC ->
                         SyncSettingsSection(
                             scrollState = syncScrollState,
                             state =
@@ -494,7 +478,7 @@ fun SettingsScreen(
                                 ),
                         )
 
-                    SettingsTab.TASKRC ->
+                    SettingsDestination.TASKRC ->
                         ContextSettingsSection(
                             scrollState = taskrcScrollState,
                             firstDayOfWeek = firstDayOfWeek,
@@ -530,7 +514,7 @@ fun SettingsScreen(
                             onShowDefaultProjectPickerChange = { showDefaultProjectPicker = it },
                         )
 
-                    SettingsTab.DISPLAY ->
+                    SettingsDestination.DISPLAY ->
                         DisplaySettingsSection(
                             scrollState = displayScrollState,
                             themeMode = themeMode,
@@ -539,6 +523,7 @@ fun SettingsScreen(
                             confirmActions = confirmActions,
                             state =
                                 DisplaySettingsSectionState(
+                                    cardTintPercent = cardTintPercent,
                                     showCompleted = showCompleted,
                                     showInternalTags = showInternalTags,
                                     showEmptyProjects = showEmptyProjects,
@@ -552,6 +537,7 @@ fun SettingsScreen(
                                 ),
                             actions =
                                 DisplaySettingsSectionActions(
+                                    onCardTintPercentChange = viewModel::onCardTintPercentChange,
                                     onShowCompletedChange = viewModel::onShowCompletedChange,
                                     onShowInternalTagsChange = viewModel::onShowInternalTagsChange,
                                     onShowEmptyProjectsChange = viewModel::onShowEmptyProjectsChange,
@@ -567,7 +553,7 @@ fun SettingsScreen(
                             onConfirmActionsChange = viewModel::onConfirmActionsChange,
                         )
 
-                    SettingsTab.HOOKS ->
+                    SettingsDestination.HOOKS ->
                         SettingsSection(scrollState = hooksScrollState) {
                             Text(
                                 text = "Hooks",
@@ -586,9 +572,9 @@ fun SettingsScreen(
                             )
                         }
 
-                    SettingsTab.CALENDAR -> CalendarExportSettingsScreen()
+                    SettingsDestination.CALENDAR -> CalendarExportSettingsScreen()
 
-                    SettingsTab.NOTIFICATIONS ->
+                    SettingsDestination.NOTIFICATIONS ->
                         NotificationSettingsSection(
                             scrollState = notificationsScrollState,
                             state =
@@ -609,7 +595,7 @@ fun SettingsScreen(
                                 ),
                         )
 
-                    SettingsTab.REVIEW ->
+                    SettingsDestination.REVIEW ->
                         SettingsSection(scrollState = reviewScrollState) {
                             ReviewSettingsSection(
                                 reviewSettings, availableProjects, availableTags.toList(),
@@ -617,14 +603,14 @@ fun SettingsScreen(
                             )
                         }
 
-                    SettingsTab.BACKUP ->
+                    SettingsDestination.BACKUP ->
                         BackupSettingsSection(
                             scrollState = backupScrollState,
                             onExport = { showExportWarning = true },
                             onImport = { importDocumentLauncher.launch(arrayOf("application/json", "text/json", "text/*")) },
                         )
 
-                    SettingsTab.ABOUT ->
+                    SettingsDestination.ABOUT ->
                         AboutSettingsSection(
                             scrollState = aboutScrollState,
                         )
@@ -1504,6 +1490,7 @@ private fun DisplaySettingsSection(
         )
 
         FontSizeSetting(fontSizePercent = fontSizePercent, onFontSizePercentChange = onFontSizePercentChange)
+        CardTintSetting(cardTintPercent = state.cardTintPercent, onCardTintPercentChange = actions.onCardTintPercentChange)
 
         HorizontalDivider(
             modifier = Modifier.padding(vertical = FattoSpacing.small),

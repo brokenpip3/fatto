@@ -73,6 +73,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -145,6 +147,14 @@ fun TaskListScreen(
     val syncStatusMessage by viewModel.syncStatusMessage.collectAsState()
     val showPriorityBadge by viewModel.showPriorityBadge.collectAsState()
     val showUrgencyBar by viewModel.showUrgencyBar.collectAsState()
+    val cardTintPercent by viewModel.cardTintPercent.collectAsState()
+    val colorScheme = MaterialTheme.colorScheme
+    val taskCardColor =
+        if (cardTintPercent == 0) {
+            colorScheme.surface
+        } else {
+            colorScheme.primary.copy(alpha = cardTintPercent / 100f).compositeOver(colorScheme.background)
+        }
     val maxUrgency by viewModel.maxUrgency.collectAsState()
     val contexts by viewModel.taskContexts.collectAsState()
     val activeContextId by viewModel.activeTaskContextId.collectAsState()
@@ -612,6 +622,7 @@ fun TaskListScreen(
                         maxUrgency = maxUrgency,
                         showPriorityBadge = showPriorityBadge,
                         showUrgencyBar = showUrgencyBar,
+                        containerColor = taskCardColor,
                     )
                 }
 
@@ -641,6 +652,7 @@ fun TaskListScreen(
                                 maxUrgency = maxUrgency,
                                 showPriorityBadge = showPriorityBadge,
                                 showUrgencyBar = showUrgencyBar,
+                                containerColor = taskCardColor,
                             )
                         }
                     }
@@ -672,6 +684,7 @@ fun TaskListScreen(
                                 maxUrgency = maxUrgency,
                                 showPriorityBadge = showPriorityBadge,
                                 showUrgencyBar = showUrgencyBar,
+                                containerColor = taskCardColor,
                             )
                         }
                     }
@@ -792,6 +805,7 @@ private fun TaskListRow(
     maxUrgency: Float,
     showPriorityBadge: Boolean,
     showUrgencyBar: Boolean,
+    containerColor: Color,
 ) {
     SwipeableTaskRow(
         task = task,
@@ -808,10 +822,10 @@ private fun TaskListRow(
             onComplete = onComplete,
             onDelete = onDelete,
             onRestore = if (task.status == TaskStatus.Completed) onRestore else null,
+            containerColor = containerColor,
             showInternalTags = showInternalTags,
-            maxUrgency = maxUrgency,
             showPriorityBadge = showPriorityBadge,
-            showUrgencyBar = showUrgencyBar,
+            urgencyBarMax = maxUrgency.takeIf { showUrgencyBar },
         )
     }
 }
@@ -973,10 +987,10 @@ fun TaskItem(
     onComplete: () -> Unit,
     onDelete: () -> Unit,
     showInternalTags: Boolean = true,
-    maxUrgency: Float = 0.0f,
     showPriorityBadge: Boolean = false,
-    showUrgencyBar: Boolean = false,
+    urgencyBarMax: Float? = null,
     onRestore: (() -> Unit)? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
 ) {
     val maxDescriptionLines = if (effectiveFontScale() >= FattoMetrics.largeFontScale) 4 else 2
     Card(
@@ -992,7 +1006,7 @@ fun TaskItem(
                     if (task.start != null) {
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
                     } else {
-                        MaterialTheme.colorScheme.surface
+                        containerColor
                     },
             ),
         border =
@@ -1158,8 +1172,8 @@ fun TaskItem(
                     }
                 }
             }
-            if (showUrgencyBar) {
-                UrgencyBar(urgency = task.urgency, maxUrgency = maxUrgency)
+            if (urgencyBarMax != null) {
+                UrgencyBar(urgency = task.urgency, maxUrgency = urgencyBarMax)
             }
         }
     }

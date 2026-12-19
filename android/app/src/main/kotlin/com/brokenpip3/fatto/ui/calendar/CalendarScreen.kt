@@ -288,9 +288,8 @@ fun CalendarScreen(
                                     if (task.isBlocked) taskToComplete = task else viewModel.completeTask(task.uuid)
                                 },
                                 onDelete = { viewModel.deleteTask(task.uuid) },
-                                maxUrgency = maxUrgency,
                                 showPriorityBadge = showPriorityBadge,
-                                showUrgencyBar = showUrgencyBar,
+                                urgencyBarMax = maxUrgency.takeIf { showUrgencyBar },
                             )
                         }
                     }

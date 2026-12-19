@@ -47,6 +47,7 @@ class TaskRepository(
     val sortDirection: StateFlow<String> = settingsRepository.sortDirection
     val showPriorityBadge: StateFlow<Boolean> = settingsRepository.showPriorityBadge
     val showUrgencyBar: StateFlow<Boolean> = settingsRepository.showUrgencyBar
+    val cardTintPercent: StateFlow<Int> = settingsRepository.cardTintPercent
     val taskContexts: StateFlow<List<TaskContext>> = settingsRepository.taskContexts
     val activeTaskContextId: StateFlow<String?> = settingsRepository.activeTaskContextId
 

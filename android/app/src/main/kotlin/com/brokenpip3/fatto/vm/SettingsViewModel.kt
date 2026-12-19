@@ -188,6 +188,11 @@ class SettingsViewModel(
     }
 
     val fontSizePercent = repository.fontSizePercent
+    val cardTintPercent = repository.cardTintPercent
+
+    fun onCardTintPercentChange(value: Int) {
+        repository.setCardTintPercent(value)
+    }
 
     fun onFontSizePercentChange(value: Int) {
         repository.setFontSizePercent(value)

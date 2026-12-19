@@ -565,6 +565,7 @@ class SettingsViewModelTest {
         override val swipeStartToEndAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val swipeEndToStartAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val fontSizePercent = MutableStateFlow(100)
+        override val cardTintPercent = MutableStateFlow(4)
         override val backgroundSyncIntervalMinutes = MutableStateFlow(0)
         override val syncOnStartup = MutableStateFlow(false)
 
@@ -817,6 +818,12 @@ class SettingsViewModelTest {
 
         override fun setSwipeEndToStartAction(value: TaskSwipeAction) {
             swipeEndToStartAction.value = value
+        }
+
+        override fun getCardTintPercent(): Int = cardTintPercent.value
+
+        override fun setCardTintPercent(value: Int) {
+            cardTintPercent.value = value.coerceIn(0, 12)
         }
 
         override fun getFontSizePercent(): Int = fontSizePercent.value

@@ -30,13 +30,19 @@ class SettingsBackupTest {
     }
 
     @Test
-    fun `older backups restore the default font size`() {
+    fun `older backups restore display defaults`() {
         val json = JSONObject(backupService().exportJson().getOrThrow())
         json.getJSONObject("settings").remove("fontSizePercent")
-        val target = FakeSettingsRepository().apply { setFontSizePercent(150) }
+        json.getJSONObject("settings").remove("cardTintPercent")
+        val target =
+            FakeSettingsRepository().apply {
+                setFontSizePercent(150)
+                setCardTintPercent(12)
+            }
         val service = backupService(target)
         service.applyImport(service.parseImport(json.toString()).getOrThrow()).getOrThrow()
         assertEquals(100, target.getFontSizePercent())
+        assertEquals(4, target.getCardTintPercent())
     }
 
     @Test
@@ -49,6 +55,19 @@ class SettingsBackupTest {
     fun `import rejects an out of range font size`() {
         val json = JSONObject(backupService().exportJson().getOrThrow())
         json.getJSONObject("settings").put("fontSizePercent", 500)
+        assertTrue(backupService().parseImport(json.toString()).isFailure)
+    }
+
+    @Test
+    fun `export includes the default card tint`() {
+        val json = JSONObject(backupService().exportJson().getOrThrow())
+        assertEquals(4, json.getJSONObject("settings").getInt("cardTintPercent"))
+    }
+
+    @Test
+    fun `import rejects an out of range card tint`() {
+        val json = JSONObject(backupService().exportJson().getOrThrow())
+        json.getJSONObject("settings").put("cardTintPercent", 13)
         assertTrue(backupService().parseImport(json.toString()).isFailure)
     }
 
@@ -84,6 +103,7 @@ class SettingsBackupTest {
                 setJournalStartAnnotation("Began")
                 setJournalStopAnnotation("Paused")
                 setFontSizePercent(140)
+                setCardTintPercent(9)
                 setManualSyncIntervalSeconds(17)
                 setBackgroundSyncIntervalMinutes(45)
                 setSyncOnStartup(true)
@@ -110,6 +130,7 @@ class SettingsBackupTest {
         assertEquals(TaskSwipeAction.DELETE, target.getSwipeEndToStartAction())
         assertEquals(ThemeMode.DARK, target.getThemeMode())
         assertEquals(140, target.getFontSizePercent())
+        assertEquals(9, target.getCardTintPercent())
         assertEquals(17, target.manualSyncIntervalSeconds.value)
         assertEquals(45, target.backgroundSyncIntervalMinutes.value)
         assertTrue(target.syncOnStartup.value)
@@ -288,6 +309,7 @@ class SettingsBackupTest {
         override val swipeStartToEndAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val swipeEndToStartAction = MutableStateFlow(TaskSwipeAction.NONE)
         override val fontSizePercent = MutableStateFlow(100)
+        override val cardTintPercent = MutableStateFlow(4)
         override val backgroundSyncIntervalMinutes = MutableStateFlow(0)
         override val syncOnStartup = MutableStateFlow(false)
 
@@ -531,6 +553,12 @@ class SettingsBackupTest {
 
         override fun setSwipeEndToStartAction(value: TaskSwipeAction) {
             swipeEndToStartAction.value = value
+        }
+
+        override fun getCardTintPercent(): Int = cardTintPercent.value
+
+        override fun setCardTintPercent(value: Int) {
+            cardTintPercent.value = value.coerceIn(0, 12)
         }
 
         override fun getFontSizePercent(): Int = fontSizePercent.value

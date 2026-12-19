@@ -59,7 +59,7 @@ class SyncSettingsScreenTest {
                 diagnosticsRepository = diagnosticsRepository,
             )
         setServerForm(viewModel, clientId = "not-a-uuid")
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithTag("SaveAndTestButton").performClick()
 
@@ -78,7 +78,7 @@ class SyncSettingsScreenTest {
             )
         setServerForm(viewModel)
         viewModel.onUrlChange("ftp://sync.example.com")
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithTag("SaveAndTestButton").performClick()
 
@@ -94,7 +94,7 @@ class SyncSettingsScreenTest {
                 diagnosticsRepository = diagnosticsRepository,
             )
         viewModel.onSyncTypeChange(com.brokenpip3.fatto.data.SyncType.S3)
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithText("Bucket").assertIsDisplayed()
         composeTestRule.onNodeWithText("Save & Test").performScrollTo().assertIsDisplayed()
@@ -110,7 +110,7 @@ class SyncSettingsScreenTest {
                 repository = settingsRepository,
                 diagnosticsRepository = diagnosticsRepository,
             )
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithText("Save & Test").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Save", substring = false).assertDoesNotExist()
@@ -124,7 +124,7 @@ class SyncSettingsScreenTest {
                 repository = settingsRepository,
                 diagnosticsRepository = diagnosticsRepository,
             )
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithTag("SaveAndTestButton").performScrollTo()
         composeTestRule.onNodeWithText("Clear", substring = false).performScrollTo()
@@ -151,7 +151,7 @@ class SyncSettingsScreenTest {
                 diagnosticsRepository = diagnosticsRepository,
             )
         setServerForm(viewModel)
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithTag("SaveAndTestButton").performClick()
         composeTestRule.waitUntil(5_000) { syncStarted.isCompleted }
@@ -174,7 +174,7 @@ class SyncSettingsScreenTest {
                 diagnosticsRepository = diagnosticsRepository,
             )
         setServerForm(viewModel, secret = secret)
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithTag("SaveAndTestButton").performClick()
         composeTestRule.waitUntil(5_000) { viewModel.syncTestState.value is com.brokenpip3.fatto.vm.SyncTestState.Failed }
@@ -208,7 +208,7 @@ class SyncSettingsScreenTest {
                 repository = settingsRepository,
                 diagnosticsRepository = diagnosticsRepository,
             )
-        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        openSyncSettings(viewModel)
 
         composeTestRule.onNodeWithTag("ViewDiagnosticsButton").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("DiagnosticEvent").assertIsDisplayed()
@@ -222,6 +222,11 @@ class SyncSettingsScreenTest {
 
         composeTestRule.onNodeWithText("No diagnostics yet").assertIsDisplayed()
         assertEquals(savedCredentials, settingsRepository.getCredentials())
+    }
+
+    private fun openSyncSettings(viewModel: SettingsViewModel) {
+        composeTestRule.setContent { SettingsScreen(viewModel, emptyList(), emptySet()) }
+        composeTestRule.onNodeWithTag("SettingsTabSync").performScrollTo().performClick()
     }
 
     private fun setServerForm(

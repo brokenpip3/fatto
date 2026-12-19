@@ -2,6 +2,7 @@ package com.brokenpip3.fatto.data
 
 import com.brokenpip3.fatto.data.model.TaskContext
 import com.brokenpip3.fatto.data.review.ReviewSettings
+import com.brokenpip3.fatto.ui.theme.CardTint
 import com.brokenpip3.fatto.ui.theme.FontSize
 import com.brokenpip3.fatto.ui.theme.ThemeMode
 import org.json.JSONArray
@@ -54,6 +55,7 @@ data class SettingsBackupSettings(
     val taskContexts: List<TaskContext>,
     val activeTaskContextId: String?,
     val fontSizePercent: Int = FontSize.DEFAULT_PERCENT,
+    val cardTintPercent: Int = CardTint.DEFAULT_PERCENT,
     val review: ReviewSettings = ReviewSettings(),
     val manualSyncIntervalSeconds: Int = DEFAULT_MANUAL_SYNC_INTERVAL_SECONDS,
     val backgroundSyncIntervalMinutes: Int = 0,
@@ -152,6 +154,7 @@ class SettingsBackupCodec(
             .put("swipeEndToStartAction", settings.swipeEndToStartAction.persistedValue)
             .put("themeMode", settings.themeMode.storedValue)
             .put("fontSizePercent", settings.fontSizePercent)
+            .put("cardTintPercent", settings.cardTintPercent)
             .put("manualSyncIntervalSeconds", settings.manualSyncIntervalSeconds)
             .put("backgroundSyncIntervalMinutes", settings.backgroundSyncIntervalMinutes)
             .put("syncOnStartup", settings.syncOnStartup)
@@ -218,6 +221,14 @@ class SettingsBackupCodec(
                     }
                 } else {
                     FontSize.DEFAULT_PERCENT
+                },
+            cardTintPercent =
+                if (json.has("cardTintPercent")) {
+                    json.requiredInt("cardTintPercent").also {
+                        if (it !in CardTint.MIN_PERCENT..CardTint.MAX_PERCENT) throw JSONException("Invalid cardTintPercent")
+                    }
+                } else {
+                    CardTint.DEFAULT_PERCENT
                 },
             manualSyncIntervalSeconds =
                 if (json.has("manualSyncIntervalSeconds")) {
@@ -342,6 +353,7 @@ class SettingsBackupService(
             repository.setSwipeEndToStartAction(settings.swipeEndToStartAction)
             repository.setThemeMode(settings.themeMode)
             repository.setFontSizePercent(settings.fontSizePercent)
+            repository.setCardTintPercent(settings.cardTintPercent)
             repository.setManualSyncIntervalSeconds(settings.manualSyncIntervalSeconds)
             repository.setBackgroundSyncIntervalMinutes(settings.backgroundSyncIntervalMinutes)
             repository.setSyncOnStartup(settings.syncOnStartup)
@@ -384,6 +396,7 @@ class SettingsBackupService(
             swipeEndToStartAction = getSwipeEndToStartAction(),
             themeMode = getThemeMode(),
             fontSizePercent = getFontSizePercent(),
+            cardTintPercent = getCardTintPercent(),
             manualSyncIntervalSeconds = manualSyncIntervalSeconds.value,
             backgroundSyncIntervalMinutes = backgroundSyncIntervalMinutes.value,
             syncOnStartup = syncOnStartup.value,
