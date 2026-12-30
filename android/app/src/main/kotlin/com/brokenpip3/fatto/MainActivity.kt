@@ -76,6 +76,7 @@ import com.brokenpip3.fatto.data.SyncDiagnosticsRepositoryImpl
 import com.brokenpip3.fatto.data.TaskRepository
 import com.brokenpip3.fatto.data.model.Task
 import com.brokenpip3.fatto.data.reports.RepositoryReportTaskSource
+import com.brokenpip3.fatto.notification.DailyNotificationScheduler
 import com.brokenpip3.fatto.notification.NotificationNavigation
 import com.brokenpip3.fatto.notification.ReviewReminderScheduler
 import com.brokenpip3.fatto.ui.calendar.CalendarScreen
@@ -104,11 +105,9 @@ import com.brokenpip3.fatto.vm.ReviewStage
 import com.brokenpip3.fatto.vm.ReviewViewModel
 import com.brokenpip3.fatto.vm.SettingsViewModel
 import com.brokenpip3.fatto.vm.TaskViewModel
-import com.brokenpip3.fatto.worker.DailyNotificationWorker
 import com.brokenpip3.fatto.worker.SyncWorker
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import java.time.Duration
-import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
@@ -120,11 +119,12 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(
             ActivityResultContracts.RequestPermission(),
         ) { _: Boolean ->
-            // Permission result handled
+            reconcileDaily()
         }
 
     override fun onResume() {
         super.onResume()
+        reconcileDaily()
         com.brokenpip3.fatto.data.calendar.CalendarExportScheduler.foreground(this)
     }
 
@@ -218,8 +218,10 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermission()
 
         lifecycleScope.launch {
-            settingsRepository.notificationHour.collect { hour ->
-                scheduleDailyNotifications(hour)
+            combine(settingsRepository.notificationHour, settingsRepository.dailyNotificationsEnabled) { hour, enabled ->
+                hour to enabled
+            }.collect {
+                DailyNotificationScheduler(applicationContext).reconcile()
             }
         }
 
@@ -680,24 +682,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun scheduleDailyNotifications(hour: Int) {
-        val now = LocalDateTime.now()
-        var target = now.withHour(hour).withMinute(0).withSecond(0).withNano(0)
-        if (now.isAfter(target)) {
-            target = target.plusDays(1)
-        }
-        val delay = Duration.between(now, target).toMinutes()
-
-        val dailyNotificationRequest =
-            PeriodicWorkRequestBuilder<DailyNotificationWorker>(24, TimeUnit.HOURS)
-                .setInitialDelay(delay, TimeUnit.MINUTES)
-                .build()
-
-        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
-            "DailyNotificationWork",
-            ExistingPeriodicWorkPolicy.UPDATE,
-            dailyNotificationRequest,
-        )
+    private fun reconcileDaily() {
+        lifecycleScope.launch { DailyNotificationScheduler(applicationContext).reconcile() }
     }
 
     private fun scheduleSync(intervalMinutes: Int) {

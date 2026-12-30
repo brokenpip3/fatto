@@ -1905,6 +1905,7 @@ private fun NotificationSettingsSection(
                 label = "Include overdue tasks",
             )
         }
+        NotificationDiagnostics(state.dailyNotificationsEnabled, state.notificationHour)
     }
 }
 
