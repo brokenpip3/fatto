@@ -19,16 +19,19 @@ interface SyncDiagnosticsRepository {
 class SyncDiagnosticsRepositoryImpl(context: Context) : SyncDiagnosticsRepository {
     private val preferences: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-    private val lock = Any()
-    private val _events = MutableStateFlow(readEvents())
-    override val events: StateFlow<List<SyncDiagnosticEvent>> = _events
+
+    init {
+        synchronized(lock) { sharedEvents.value = readEvents() }
+    }
+
+    override val events: StateFlow<List<SyncDiagnosticEvent>> = sharedEvents
 
     override fun append(event: SyncDiagnosticEvent) {
         synchronized(lock) {
-            val updated = SyncDiagnosticsFormatter.appendBounded(_events.value, event)
+            val updated = SyncDiagnosticsFormatter.appendBounded(sharedEvents.value, event)
             val stored = preferences.edit().putString(EVENTS_KEY, encode(updated)).commit()
             if (stored) {
-                _events.value = updated
+                sharedEvents.value = updated
                 Log.d(TAG, SyncDiagnosticsFormatter.formatEvents(listOf(updated.last())))
             } else {
                 Log.w(TAG, "Unable to persist sync diagnostics")
@@ -39,7 +42,7 @@ class SyncDiagnosticsRepositoryImpl(context: Context) : SyncDiagnosticsRepositor
     override fun clear() {
         synchronized(lock) {
             if (preferences.edit().remove(EVENTS_KEY).commit()) {
-                _events.value = emptyList()
+                sharedEvents.value = emptyList()
             } else {
                 Log.w(TAG, "Unable to clear sync diagnostics")
             }
@@ -94,6 +97,9 @@ class SyncDiagnosticsRepositoryImpl(context: Context) : SyncDiagnosticsRepositor
         )
 
     private companion object {
+        // Settings and background workers open the same app-private preferences.
+        val lock = Any()
+        val sharedEvents = MutableStateFlow<List<SyncDiagnosticEvent>>(emptyList())
         const val TAG = "SyncDiagnostics"
         const val PREFERENCES_NAME = "sync_diagnostics"
         const val EVENTS_KEY = "events"

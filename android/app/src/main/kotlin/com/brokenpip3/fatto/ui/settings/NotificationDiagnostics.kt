@@ -10,10 +10,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,12 +22,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
@@ -37,11 +33,8 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -75,7 +68,6 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
 
 @Composable
 internal fun NotificationDiagnostics(
@@ -128,12 +120,10 @@ internal fun NotificationDiagnostics(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(FattoSpacing.medium),
                 ) {
-                    DiagnosticsHeader(report, history.isNotEmpty() && !busy, { result = "Diagnostics copied" }) {
-                        scope.launch {
-                            withContext(Dispatchers.IO) { store.clear() }
-                            revision++
-                            result = "History cleared"
-                        }
+                    DiagnosticsHeader("Notification diagnostics", report.isNotEmpty()) {
+                        val clip = ClipData.newPlainText("Notification diagnostics", report)
+                        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
+                        result = "Diagnostics copied"
                     }
                     val current = status
                     if (current == null) {
@@ -157,7 +147,6 @@ internal fun NotificationDiagnostics(
                             Text("Run daily summary now", Modifier.padding(start = FattoSpacing.small))
                         }
                         if (busy || result.isNotEmpty()) Text(if (busy) "Checking…" else result)
-                        Text("Manual summaries update existing task notifications.", style = MaterialTheme.typography.bodySmall)
                         Panel {
                             Details("Permissions & channel", Icons.Default.Notifications) {
                                 current.permissions.forEach { (key, value) -> DetailRow(key, value) }
@@ -166,11 +155,17 @@ internal fun NotificationDiagnostics(
                             HorizontalDivider()
                             Details("Schedule details", Icons.Default.Schedule) {
                                 current.schedule.forEach { (key, value) -> DetailRow(key, value) }
-                                Text("Android may delay work or hide submitted notifications.", style = MaterialTheme.typography.bodySmall)
                             }
                             HorizontalDivider()
                             Details("Recent attempts", Icons.Default.History) {
                                 if (history.isEmpty()) Text("No diagnostics yet")
+                                TextButton(enabled = history.isNotEmpty() && !busy, onClick = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { store.clear() }
+                                        revision++
+                                        result = "History cleared"
+                                    }
+                                }) { Text("Clear history") }
                                 history.forEach { event ->
                                     HorizontalDivider()
                                     AttemptDetails(event)
@@ -180,41 +175,6 @@ internal fun NotificationDiagnostics(
                     }
                 }
                 TextButton(onClick = { open = false }, modifier = Modifier.align(Alignment.End)) { Text("Close") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DiagnosticsHeader(
-    report: String,
-    canClear: Boolean,
-    copied: () -> Unit,
-    clear: () -> Unit,
-) {
-    val context = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text("Notification diagnostics", style = MaterialTheme.typography.headlineSmall)
-        Row {
-            IconButton(onClick = {
-                val clip = ClipData.newPlainText("Notification diagnostics", report)
-                context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
-                copied()
-            }, enabled = report.isNotEmpty()) { Icon(Icons.Default.ContentCopy, "Copy") }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("Share") }, enabled = report.isNotEmpty(), onClick = {
-                        menu = false
-                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
-                        context.startActivity(Intent.createChooser(send, "Share notification diagnostics"))
-                    })
-                    DropdownMenuItem(text = { Text("Clear history") }, enabled = canClear, onClick = {
-                        menu = false
-                        clear()
-                    })
-                }
             }
         }
     }
@@ -248,22 +208,6 @@ private fun Details(
     if (expanded) content()
 }
 
-@Composable
-private fun DetailRow(
-    label: String,
-    value: String,
-) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(
-            label,
-            Modifier.padding(end = FattoSpacing.small),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(value, style = MaterialTheme.typography.titleSmall)
-    }
-}
-
 private data class DiagnosticStatus(
     val report: String,
     val next: String,
@@ -272,18 +216,6 @@ private data class DiagnosticStatus(
     val permissions: List<Pair<String, String>>,
     val schedule: List<Pair<String, String>>,
 )
-
-private fun readableTime(time: ZonedDateTime): String {
-    val today = java.time.LocalDate.now(time.zone)
-    val day =
-        when (time.toLocalDate()) {
-            today -> "Today"
-            today.plusDays(1) -> "Tomorrow"
-            today.minusDays(1) -> "Yesterday"
-            else -> time.format(DateTimeFormatter.ofPattern("d MMM yyyy"))
-        }
-    return "$day, ${time.format(DateTimeFormatter.ofPattern("HH:mm"))}"
-}
 
 @Composable
 private fun StatusCard(
@@ -359,14 +291,16 @@ private fun AttemptDetails(event: String) {
                         line.substringAfter("Delay ").substringBefore(" · ")
                     }
                 DetailRow("Delay", delay)
-                if (!line.endsWith("Retry 0")) Text(line.substringAfter(" · "), style = MaterialTheme.typography.bodySmall)
+                val retry = line.substringAfter(" · Retry ", "").toIntOrNull()
+                if (retry != null && retry > 0) DetailRow("Retry", retry.toString())
             }
             line.startsWith("Matched ") -> {
                 DetailRow("Matching tasks", label.removePrefix("Matched "))
-                Text(
-                    line.substringAfter(" · ").replace("Summary true", "Summary submitted").replace("Summary false", "No summary"),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                val submitted = line.substringAfter(" · Submitted ", "").substringBefore(" · ")
+                if (submitted.isNotBlank()) DetailRow("Task notifications submitted", submitted)
+                line.substringAfter(" · Summary ", "").toBooleanStrictOrNull()?.let { sent ->
+                    DetailRow("Summary submitted", if (sent) "Yes" else "No")
+                }
             }
             else -> DetailRow(if (label == "Scheduled") "Started" else label, displayTime(line.substringAfter(" · ")))
         }
@@ -427,7 +361,7 @@ private fun diagnosticStatus(
         listOf(
             "Permission" to if (delivery.permission) "Allowed" else "Denied",
             "App notifications" to if (delivery.enabled) "Enabled" else "Disabled",
-            "Daily channel" to channel,
+            "Daily summary importance" to channel,
         ),
         listOf(
             "Daily hour" to "%02d:00".format(hour),

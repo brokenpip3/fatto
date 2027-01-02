@@ -30,12 +30,18 @@ class SyncDiagnosticsRepositoryTest {
                     appVersion = "0.12.0",
                 )
 
-            SyncDiagnosticsRepositoryImpl(context).append(event)
+            val settings = SyncDiagnosticsRepositoryImpl(context)
+            val worker = SyncDiagnosticsRepositoryImpl(context)
+            worker.append(event)
+            assertEquals(listOf(event), settings.events.value)
+            settings.append(event.copy(stage = "sync_test"))
+            assertEquals(2, worker.events.value.size)
 
             val restoredRepository = SyncDiagnosticsRepositoryImpl(context)
-            assertEquals(listOf(event), restoredRepository.events.value)
+            assertEquals(listOf(event, event.copy(stage = "sync_test")), restoredRepository.events.value)
 
             restoredRepository.clear()
+            assertTrue(worker.events.value.isEmpty())
 
             assertTrue(SyncDiagnosticsRepositoryImpl(context).events.value.isEmpty())
         } finally {

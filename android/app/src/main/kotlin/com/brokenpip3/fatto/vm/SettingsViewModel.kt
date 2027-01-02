@@ -562,7 +562,7 @@ class SettingsViewModel(
                 true
             } catch (e: CancellationException) {
                 val timestamp = System.currentTimeMillis()
-                recordDiagnostic("sync_test", "cancelled", "Sync test was cancelled")
+                recordDiagnostic("sync_test", "cancelled", "Sync test was cancelled", (System.nanoTime() - startedAt) / 1_000_000L)
                 _syncTestState.value = SyncTestState.Failed(timestamp, "Sync test was cancelled")
                 throw e
             } catch (e: Exception) {
@@ -572,7 +572,7 @@ class SettingsViewModel(
                         sensitiveValues = sensitiveValuesForCurrentBackend(),
                     )
                 val timestamp = System.currentTimeMillis()
-                recordDiagnostic("sync_test", "failed", safeSummary)
+                recordDiagnostic("sync_test", "failed", safeSummary, (System.nanoTime() - startedAt) / 1_000_000L)
                 _syncTestState.value = SyncTestState.Failed(timestamp, safeSummary)
                 false
             }

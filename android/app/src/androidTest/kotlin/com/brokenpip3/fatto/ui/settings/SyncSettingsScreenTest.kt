@@ -4,8 +4,12 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -212,7 +216,10 @@ class SyncSettingsScreenTest {
 
         composeTestRule.onNodeWithTag("ViewDiagnosticsButton").performScrollTo().assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("DiagnosticEvent").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Copy").performClick()
+        val inCard = hasAnyAncestor(hasTestTag("DiagnosticEvent"))
+        composeTestRule.onNode(inCard and hasText("Could not resolve server host")).assertExists()
+        composeTestRule.onNodeWithText("25 ms").assertExists()
+        composeTestRule.onNodeWithContentDescription("Copy").performClick()
         composeTestRule.onNodeWithText("Diagnostics copied").assertIsDisplayed()
         composeTestRule.mainClock.advanceTimeBy(5_000)
         composeTestRule.waitForIdle()
