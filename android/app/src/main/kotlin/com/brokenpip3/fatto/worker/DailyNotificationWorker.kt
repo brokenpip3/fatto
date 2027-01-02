@@ -3,6 +3,7 @@ package com.brokenpip3.fatto.worker
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.brokenpip3.fatto.notification.DailyNotificationScheduler
@@ -30,13 +31,25 @@ class DailyNotificationTimeReceiver : BroadcastReceiver() {
         context: Context,
         intent: Intent,
     ) {
+        val app = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
-            try {
-                DailyNotificationScheduler(context).reconcile()
-            } finally {
-                pending.finish()
-            }
+            reconcileBroadcast(pending::finish) { DailyNotificationScheduler(app).reconcile() }
         }
+    }
+}
+
+internal suspend fun reconcileBroadcast(
+    finish: () -> Unit,
+    reconcile: suspend () -> Unit,
+) {
+    try {
+        reconcile()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("DailyNotifications", "Could not reconcile after broadcast: ${e.javaClass.simpleName}")
+    } finally {
+        finish()
     }
 }

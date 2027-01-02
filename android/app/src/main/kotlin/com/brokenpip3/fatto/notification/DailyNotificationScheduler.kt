@@ -74,9 +74,9 @@ internal class DailyNotificationScheduler(context: Context) {
         val hour = settings.getNotificationHour()
         val oldHour = prefs.getInt("hour", -1)
         if (!settings.getDailyNotificationsEnabled()) {
-            check(
+            store.saveState(
                 prefs.edit().remove("hour").remove("target").remove("retry").remove("blocked")
-                    .remove("attempt").remove("started").remove("recovering").commit(),
+                    .remove("attempt").remove("started").remove("recovering"),
             )
             return null
         }
@@ -86,9 +86,9 @@ internal class DailyNotificationScheduler(context: Context) {
         val target = dailyTarget(now, hour, pending, store.completed)
         val millis = target.toInstant().toEpochMilli()
         if (millis != old || oldHour != hour) {
-            check(
+            store.saveState(
                 prefs.edit().putInt("hour", hour).putLong("target", millis)
-                    .remove("blocked").remove("retry").remove("attempt").remove("started").remove("recovering").commit(),
+                    .remove("blocked").remove("retry").remove("attempt").remove("started").remove("recovering"),
             )
         }
         return if (prefs.getBoolean("blocked", false) && delivery.blocked() != null) {
@@ -141,6 +141,13 @@ internal class DailyNotificationScheduler(context: Context) {
                         ZonedDateTime.now().toLocalDate() == start.toLocalDate() &&
                         ZonedDateTime.now().zone == start.zone
                 )
+
+        fun preparePost(): Boolean {
+            val valid = current()
+            if (valid && target != null) store.beginAttempt(millis, previous)
+            return valid
+        }
+
         val result =
             try {
                 if (target != null && previous != 0L && delivery.hasSummarySince(previous)) {
@@ -148,12 +155,12 @@ internal class DailyNotificationScheduler(context: Context) {
                 } else if (target != null && previous != 0L && prefs.getBoolean("recovering", false)) {
                     Submission("Interrupted twice")
                 } else {
-                    delivery.run(test, target != null && previous != 0L) {
-                        current() &&
-                            (target == null || prefs.edit().putLong("started", millis).putBoolean("recovering", previous != 0L).commit())
-                    }
+                    delivery.run(test, target != null && previous != 0L, ::preparePost)
                 }
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: NotificationStorageException) {
+                store.record("$start · Could not save notification attempt")
                 throw e
             } catch (_: SecurityException) {
                 Submission("Permission denied")
@@ -176,27 +183,28 @@ internal class DailyNotificationScheduler(context: Context) {
                 result.selected?.let { appendLine("Matched $it · Submitted ${result.children} · Summary ${result.summary}") }
                 append(result.outcome)
             }
-        scheduleLock.withLock {
-            store.record(event, target != null) {
-                if (target != null && current()) {
-                    remove("started")
-                    remove("recovering")
-                    val retry = prefs.getInt("attempt", 0)
-                    val next = ZonedDateTime.now().plusMinutes(15L * (retry + 1))
-                    when {
-                        result.outcome == "Database error" && retry < 2 && next.toLocalDate() == start.toLocalDate() -> {
-                            putInt("attempt", retry + 1)
-                            putLong("retry", next.toInstant().toEpochMilli())
-                        }
-                        result.outcome == delivery.blocked() -> putBoolean("blocked", true)
-                        result.outcome != "Schedule changed" -> {
-                            val dates = (store.completed + start.toLocalDate()).sorted().takeLast(7)
-                            putStringSet("completed", dates.map { it.toString() }.toSet())
+        val stored =
+            scheduleLock.withLock {
+                store.record(event, target != null) {
+                    if (target != null && current()) {
+                        remove("started")
+                        remove("recovering")
+                        val retry = prefs.getInt("attempt", 0)
+                        val next = ZonedDateTime.now().plusMinutes(15L * (retry + 1))
+                        when {
+                            result.outcome == "Database error" && retry < 2 && next.toLocalDate() == start.toLocalDate() -> {
+                                putInt("attempt", retry + 1)
+                                putLong("retry", next.toInstant().toEpochMilli())
+                            }
+                            result.outcome == delivery.blocked() -> putBoolean("blocked", true)
+                            result.outcome != "Schedule changed" -> {
+                                val dates = (store.completed + start.toLocalDate()).sorted().takeLast(7)
+                                putStringSet("completed", dates.map { it.toString() }.toSet())
+                            }
                         }
                     }
                 }
             }
-        }
-        return result.outcome
+        return if (stored) result.outcome else "${result.outcome} · History could not be saved"
     }
 }

@@ -1,6 +1,7 @@
 package com.brokenpip3.fatto.ui.settings
 
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -8,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,6 +64,7 @@ import com.brokenpip3.fatto.notification.DailyNotificationScheduler
 import com.brokenpip3.fatto.notification.DailyStore
 import com.brokenpip3.fatto.ui.theme.FattoMetrics
 import com.brokenpip3.fatto.ui.theme.FattoSpacing
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -101,6 +104,10 @@ internal fun NotificationDiagnostics(
             try {
                 result = DailyNotificationScheduler(context).manual(test)
                 revision++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                result = "Could not run notification check"
             } finally {
                 busy = false
             }
@@ -161,9 +168,9 @@ internal fun NotificationDiagnostics(
                                 if (history.isEmpty()) Text("No diagnostics yet")
                                 TextButton(enabled = history.isNotEmpty() && !busy, onClick = {
                                     scope.launch {
-                                        withContext(Dispatchers.IO) { store.clear() }
+                                        val cleared = withContext(Dispatchers.IO) { store.clear() }
                                         revision++
-                                        result = "History cleared"
+                                        result = if (cleared) "History cleared" else "Could not clear history"
                                     }
                                 }) { Text("Clear history") }
                                 history.forEach { event ->
@@ -374,11 +381,37 @@ private fun diagnosticStatus(
 }
 
 private fun openSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-    if (DailyNotificationDelivery(context).importance == NotificationManager.IMPORTANCE_NONE) {
-        intent.action = Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS
-        intent.putExtra(Settings.EXTRA_CHANNEL_ID, "daily_summaries")
+    val blocked = DailyNotificationDelivery(context).importance == NotificationManager.IMPORTANCE_NONE
+    if (!launchNotificationSettings(context.packageName, blocked, context::startActivity)) {
+        Toast.makeText(context, "Could not open Android settings", Toast.LENGTH_SHORT).show()
     }
-    val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-    context.startActivity(if (intent.resolveActivity(context.packageManager) != null) intent else fallback)
+}
+
+internal fun launchNotificationSettings(
+    packageName: String,
+    channelBlocked: Boolean,
+    launch: (Intent) -> Unit,
+): Boolean {
+    val intents =
+        buildList {
+            if (channelBlocked) {
+                add(
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, "daily_summaries"),
+                )
+            }
+            add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+            add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    return intents.any { intent ->
+        try {
+            launch(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
 }
