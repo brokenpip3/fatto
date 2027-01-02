@@ -2,7 +2,6 @@ package com.brokenpip3.fatto.ui.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -627,15 +626,6 @@ fun SettingsScreen(
                             ?.setPrimaryClip(ClipData.newPlainText("Sync diagnostics", text))
                         showDiagnostics = false
                         launchSnackbar("Diagnostics copied")
-                    },
-                    onShare = {
-                        val text = SyncDiagnosticsFormatter.formatEvents(diagnosticEvents)
-                        val shareIntent =
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, text)
-                            }
-                        context.startActivity(Intent.createChooser(shareIntent, "Share sync diagnostics"))
                     },
                     onClear = viewModel::clearDiagnostics,
                 )
@@ -1905,6 +1895,7 @@ private fun NotificationSettingsSection(
                 label = "Include overdue tasks",
             )
         }
+        NotificationDiagnostics(state.dailyNotificationsEnabled, state.notificationHour)
     }
 }
 

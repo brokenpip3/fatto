@@ -27,6 +27,9 @@ class SyncWorker(
             return Result.success()
         }
 
+        val started = System.nanoTime()
+
+        fun elapsed() = (System.nanoTime() - started) / 1_000_000L
         return try {
             val path = File(applicationContext.filesDir, "taskchampion").absolutePath
             TaskDatabaseCoordinator.withDatabase(path) {
@@ -48,7 +51,7 @@ class SyncWorker(
                                         it.code
                                     }.distinct().joinToString()}"
                                 },
-                            serverOrigin = null, elapsedMillis = null,
+                            serverOrigin = null, elapsedMillis = elapsed(),
                             appVersion = BuildConfig.VERSION_NAME, backend = settingsRepository.getSyncType(),
                         ),
                     )
@@ -64,7 +67,20 @@ class SyncWorker(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e("SyncWorker", "Background sync failed: ${safeSyncError(settingsRepository, e)}")
+            val error = safeSyncError(settingsRepository, e)
+            Log.e("SyncWorker", "Background sync failed: $error")
+            SyncDiagnosticsRepositoryImpl(applicationContext).append(
+                SyncDiagnosticEvent(
+                    timestampEpochMillis = System.currentTimeMillis(),
+                    stage = "background_sync",
+                    outcome = "failed",
+                    summary = "Attempt ${runAttemptCount + 1} · Retry requested · $error",
+                    serverOrigin = null,
+                    elapsedMillis = elapsed(),
+                    appVersion = BuildConfig.VERSION_NAME,
+                    backend = settingsRepository.getSyncType(),
+                ),
+            )
             Result.retry()
         } finally {
             com.brokenpip3.fatto.data.calendar.CalendarExportScheduler.request(applicationContext)
@@ -81,6 +97,7 @@ class SyncWorker(
             setOfNotNull(
                 serverCredentials?.clientId,
                 serverCredentials?.secret,
+                s3Credentials?.bucket,
                 s3Credentials?.accessKeyId,
                 s3Credentials?.secretAccessKey,
                 s3Credentials?.secret,

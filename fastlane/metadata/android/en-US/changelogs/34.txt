@@ -1,0 +1,2 @@
+Daily summaries now follow your local notification hour and recover missed reminders during the same day. Android may still delay delivery.
+Open Settings → Notifications → Notification diagnostics to check permissions, view recent attempts, send a test notification or run your summary now.
